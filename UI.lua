@@ -1,0 +1,302 @@
+local _, addon = ...
+local C = addon.Config.ui or {}
+
+local UI = {}
+addon.UI = UI
+
+local frame
+local db
+local initialized = false
+local widgets = {}
+local editModeHooksInstalled = false
+
+local ICON_SIZE = C.iconSize or 36
+local ICON_GAP = C.iconGap or 6
+
+local function EnsureDB()
+  ShadowDanceTrackerDB = ShadowDanceTrackerDB or {}
+  db = ShadowDanceTrackerDB
+  db.point = db.point or "CENTER"
+  db.x = db.x or 0
+  db.y = db.y or 100
+  db.locked = db.locked == nil and false or db.locked
+  db.hidden = db.hidden or false
+  db.scale = db.scale or 1
+end
+
+local function GetSpellIcon(spellID)
+  if C_Spell and C_Spell.GetSpellTexture then
+    local ok, tex = pcall(C_Spell.GetSpellTexture, spellID)
+    if ok and tex then
+      return tex
+    end
+  end
+  if GetSpellTexture then
+    return GetSpellTexture(spellID)
+  end
+  return 136116
+end
+
+local FONT = "Fonts\\FRIZQT__.TTF"
+
+local function StyleOutlinedFontString(fs, size, outline)
+  fs:SetFont(FONT, size, outline or "OUTLINE")
+  fs:SetTextColor(1, 1, 1)
+end
+
+local function CreateDanceCell(parent, labelText)
+  local cell = CreateFrame("Frame", nil, parent)
+  cell:SetSize(ICON_SIZE, ICON_SIZE)
+
+  local bg = cell:CreateTexture(nil, "BACKGROUND")
+  bg:SetAllPoints()
+  bg:SetColorTexture(0, 0, 0, 0.5)
+
+  local icon = cell:CreateTexture(nil, "ARTWORK")
+  icon:SetPoint("TOPLEFT", 1, -1)
+  icon:SetPoint("BOTTOMRIGHT", -1, 1)
+  icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+  local ratio = cell:CreateFontString(nil, "OVERLAY")
+  ratio:SetPoint("CENTER", cell, "CENTER", 0, 0)
+  StyleOutlinedFontString(ratio, 14, "THICKOUTLINE")
+
+  local label = cell:CreateFontString(nil, "OVERLAY")
+  label:SetPoint("TOPLEFT", cell, "TOPLEFT", 2, -2)
+  StyleOutlinedFontString(label, 10, "OUTLINE")
+  label:SetText(labelText)
+
+  cell.icon = icon
+  cell.ratio = ratio
+  cell.label = label
+  return cell
+end
+
+local function SetCellRatio(cell, spellID, used, maxGCD, activeStyle)
+  if not cell then
+    return
+  end
+  cell.icon:SetTexture(GetSpellIcon(spellID))
+
+  if maxGCD and maxGCD > 0 then
+    cell.ratio:SetText(string.format("%d/%d", used or 0, maxGCD))
+  else
+    cell.ratio:SetText("—")
+  end
+
+  cell.ratio:SetTextColor(1, 1, 1)
+
+  cell.icon:SetDesaturated(false)
+  cell.icon:SetAlpha(1)
+
+  if activeStyle == "current" then
+    cell.ratio:SetAlpha(1)
+    cell.label:SetAlpha(1)
+  elseif activeStyle == "last" then
+    cell.ratio:SetAlpha(0.95)
+    cell.label:SetAlpha(0.9)
+  else
+    cell.ratio:SetAlpha(0.75)
+    cell.label:SetAlpha(0.75)
+  end
+end
+
+local function IsInEditMode()
+  if EditModeManagerFrame and EditModeManagerFrame.IsEditModeActive then
+    return EditModeManagerFrame:IsEditModeActive()
+  end
+  return EditModeManagerFrame and EditModeManagerFrame:IsShown()
+end
+
+local function CanDrag()
+  EnsureDB()
+  return not db.locked or IsInEditMode()
+end
+
+local function PersistFramePosition()
+  if not frame then
+    return
+  end
+  local point, _, _, xOfs, yOfs = frame:GetPoint(1)
+  if point then
+    db.point = point
+    db.x = xOfs
+    db.y = yOfs
+  end
+end
+
+local function ApplyInteractionState()
+  if not frame then
+    return
+  end
+  EnsureDB()
+  local inEdit = IsInEditMode()
+  frame:SetMovable(CanDrag())
+  if inEdit then
+    frame:SetFrameStrata("FULLSCREEN")
+    frame:Raise()
+  else
+    frame:SetFrameStrata("MEDIUM")
+  end
+end
+
+local function OnDragStartHandler()
+  if not frame or not CanDrag() then
+    return
+  end
+  frame:StartMoving()
+end
+
+local function OnDragStopHandler()
+  if not frame then
+    return
+  end
+  frame:StopMovingOrSizing()
+  PersistFramePosition()
+end
+
+local function EnableDragOnFrame(target)
+  target:EnableMouse(true)
+  target:RegisterForDrag("LeftButton")
+  target:SetScript("OnDragStart", OnDragStartHandler)
+  target:SetScript("OnDragStop", OnDragStopHandler)
+end
+
+local function InstallEditModeHooks()
+  if editModeHooksInstalled then
+    ApplyInteractionState()
+    return
+  end
+  editModeHooksInstalled = true
+
+  local function onEditModeChanged()
+    ApplyInteractionState()
+  end
+
+  if EventRegistry and EventRegistry.RegisterCallback then
+    EventRegistry:RegisterCallback("EditMode.Enter", onEditModeChanged, "ShadowDanceTracker")
+    EventRegistry:RegisterCallback("EditMode.Exit", onEditModeChanged, "ShadowDanceTracker")
+  end
+
+  if EditModeManagerFrame then
+    EditModeManagerFrame:HookScript("OnShow", onEditModeChanged)
+    EditModeManagerFrame:HookScript("OnHide", onEditModeChanged)
+    hooksecurefunc(EditModeManagerFrame, "Show", onEditModeChanged)
+    hooksecurefunc(EditModeManagerFrame, "Hide", onEditModeChanged)
+    if EditModeManagerFrame.EnterEditMode then
+      hooksecurefunc(EditModeManagerFrame, "EnterEditMode", onEditModeChanged)
+    end
+    if EditModeManagerFrame.ExitEditMode then
+      hooksecurefunc(EditModeManagerFrame, "ExitEditMode", onEditModeChanged)
+    end
+  end
+
+  ApplyInteractionState()
+end
+
+function UI:EnsureInitialized()
+  if initialized then
+    return
+  end
+  initialized = true
+  EnsureDB()
+
+  local panel = CreateFrame("Frame", "ShadowDanceTrackerFrame", UIParent)
+  panel:SetFrameStrata("MEDIUM")
+  panel:SetClampedToScreen(true)
+  panel:SetScale(db.scale)
+  panel:SetSize(ICON_SIZE * 2 + ICON_GAP, ICON_SIZE)
+  panel:SetPoint(db.point, UIParent, db.point, db.x, db.y)
+  EnableDragOnFrame(panel)
+
+  widgets.current = CreateDanceCell(panel, "N")
+  widgets.current.label:SetText("Now")
+  widgets.current:SetPoint("LEFT", panel, "LEFT", 0, 0)
+
+  widgets.last = CreateDanceCell(panel, "L")
+  widgets.last.label:SetText("Last")
+  widgets.last:SetPoint("LEFT", widgets.current, "RIGHT", ICON_GAP, 0)
+
+  EnableDragOnFrame(widgets.current)
+  EnableDragOnFrame(widgets.last)
+
+  frame = panel
+  ApplyInteractionState()
+
+  if db.hidden then
+    frame:Hide()
+  else
+    frame:Show()
+  end
+
+  InstallEditModeHooks()
+  self:Refresh()
+end
+
+function UI:Refresh(session, currentDance)
+  if not initialized then
+    return
+  end
+
+  session = session or addon:GetSession()
+  currentDance = currentDance or addon:GetCurrentDance()
+  local active = addon:IsInShadowDance()
+  local spellID = C.danceIconSpellID or 185422
+  local defaultMax = addon:MaxGCDsInSeconds(addon.Config.shadowDanceDurationSec)
+
+  local last = session.history and session.history[1]
+  local lastUsed = last and last.gcdUsed or 0
+  local lastMax = last and last.maxGCDs or 0
+
+  if active and currentDance then
+    local used = addon:GetDanceGcdUsed(currentDance)
+    local maxGCD = currentDance.maxGCDs or defaultMax
+    SetCellRatio(widgets.current, spellID, used, maxGCD, "current")
+  else
+    SetCellRatio(widgets.current, spellID, nil, nil, "idle")
+  end
+
+  if last then
+    SetCellRatio(widgets.last, spellID, lastUsed, lastMax, "last")
+  else
+    SetCellRatio(widgets.last, spellID, nil, nil, "idle")
+  end
+end
+
+function UI:OnDanceStart()
+  self:Refresh()
+end
+
+function UI:OnCastUpdate()
+  self:Refresh()
+end
+
+function UI:OnDanceEnd()
+  self:Refresh()
+end
+
+function UI:SetLocked(locked)
+  EnsureDB()
+  db.locked = locked
+  ApplyInteractionState()
+  if frame and addon.DebugPrint then
+    addon:DebugPrint(locked and "locked" or "unlocked")
+  end
+end
+
+function UI:OnEditModeLayoutsUpdated()
+  InstallEditModeHooks()
+end
+
+function UI:Toggle()
+  self:EnsureInitialized()
+  EnsureDB()
+  db.hidden = not db.hidden
+  if frame then
+    if db.hidden then
+      frame:Hide()
+    else
+      frame:Show()
+    end
+  end
+end
