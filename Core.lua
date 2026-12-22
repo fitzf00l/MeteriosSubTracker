@@ -15,7 +15,16 @@ local session = {
   totalGcdUsed = 0,
   totalGcdCap = 0,
   history = {},
+  apexCount = 0,
+  apexWindowActive = false,
+  apexWindowKind = nil,
+  apexWindowName = nil,
 }
+
+local pendingSecretTechnique = nil
+local apexResolveToken = 0
+local mythicDungeonInstanceID = nil
+local mythicWindowClosed = false
 
 local MAX_HISTORY = 20
 local DANCE_CAST_DEDUP_SEC = 0.2
@@ -62,6 +71,328 @@ local function SpellDisplayName(spellID)
     return GetSpellInfo(spellID)
   end
   return nil
+end
+
+local function IsSecret(value)
+  if type(issecretvalue) ~= "function" then
+    return false
+  end
+  local ok, secret = pcall(issecretvalue, value)
+  return ok and secret == true
+end
+
+local function ComboPointPowerType()
+  if Enum and Enum.PowerType and Enum.PowerType.ComboPoints then
+    return Enum.PowerType.ComboPoints
+  end
+  return 4
+end
+
+local function ReadPlayerComboPoints()
+  if not UnitPower then
+    return nil, nil
+  end
+  local powerType = ComboPointPowerType()
+  local ok, current = pcall(UnitPower, "player", powerType)
+  if not ok or type(current) ~= "number" or IsSecret(current) then
+    return nil, nil
+  end
+  local maxPoints = nil
+  if UnitPowerMax then
+    local okMax, maxValue = pcall(UnitPowerMax, "player", powerType)
+    if okMax and type(maxValue) == "number" and not IsSecret(maxValue) and maxValue > 0 then
+      maxPoints = maxValue
+    end
+  end
+  return current, maxPoints
+end
+
+-- true = buff present, false = buff absent, nil = aura state is not readable right now.
+local function AncientArtsAuraMayBeSecret()
+  local spellID = C.ancientArtsBuffSpellID
+  if C_Secrets and C_Secrets.ShouldSpellAuraBeSecret then
+    local ok, spellSecret = pcall(C_Secrets.ShouldSpellAuraBeSecret, spellID)
+    if ok and spellSecret == true and not IsSecret(spellSecret) then
+      return true
+    end
+    if ok and spellSecret == false then
+      return false
+    end
+  end
+  if C_Secrets and C_Secrets.ShouldAurasBeSecret then
+    local ok, aurasSecret = pcall(C_Secrets.ShouldAurasBeSecret)
+    if ok and aurasSecret == true and not IsSecret(aurasSecret) then
+      return true
+    end
+  end
+  return false
+end
+
+local function AncientArtsBuffState()
+  local spellID = C.ancientArtsBuffSpellID
+  if not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID) then
+    return nil
+  end
+  local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, spellID)
+  if not ok or IsSecret(aura) then
+    return nil
+  end
+  if aura ~= nil then
+    return true
+  end
+  -- A nil result is only trustworthy when this aura is allowed to be read.
+  if AncientArtsAuraMayBeSecret() then
+    return nil
+  end
+  return false
+end
+
+local function SafeInstanceInfo()
+  if not GetInstanceInfo then
+    return nil, nil, nil, nil
+  end
+  local ok, name, instanceType, difficultyID, _, _, _, _, instanceID = pcall(GetInstanceInfo)
+  if not ok then
+    return nil, nil, nil, nil
+  end
+  if IsSecret(name) then
+    name = nil
+  end
+  if IsSecret(instanceType) then
+    instanceType = nil
+  end
+  if IsSecret(difficultyID) then
+    difficultyID = nil
+  end
+  if IsSecret(instanceID) then
+    instanceID = nil
+  end
+  return instanceType, difficultyID, instanceID, name
+end
+
+local function IsChallengeModeActive()
+  if not (C_ChallengeMode and C_ChallengeMode.IsChallengeModeActive) then
+    return false
+  end
+  local ok, active = pcall(C_ChallengeMode.IsChallengeModeActive)
+  return ok and active == true and not IsSecret(active)
+end
+
+local function IsMythicDungeonDifficulty(difficultyID)
+  return difficultyID ~= nil and C.mythicDungeonDifficultyIDs[difficultyID] == true
+end
+
+local function RefreshApexHUD()
+  if addon.UI and addon.UI.Refresh then
+    addon.UI:Refresh(session, currentDance)
+  end
+end
+
+local function BeginApexWindow(kind, name)
+  session.apexCount = 0
+  session.apexWindowActive = true
+  session.apexWindowKind = kind
+  session.apexWindowName = name
+  pendingSecretTechnique = nil
+  DebugPrint("apex window start", kind, name or "")
+  RefreshApexHUD()
+end
+
+local function EndApexWindow(reason)
+  if not session.apexWindowActive then
+    return
+  end
+  session.apexWindowActive = false
+  pendingSecretTechnique = nil
+  DebugPrint("apex window end", reason or "", session.apexCount)
+  RefreshApexHUD()
+end
+
+local function CountApexedSecretTechnique(source)
+  if not session.apexWindowActive then
+    return
+  end
+  session.apexCount = (session.apexCount or 0) + 1
+  DebugPrint("apexed Secret Technique", source or "", session.apexCount)
+  RefreshApexHUD()
+end
+
+local function ResolvePendingSecretTechnique(token, isFinal)
+  local pending = pendingSecretTechnique
+  if not pending or pending.token ~= token or pending.resolved then
+    return
+  end
+
+  if pending.auraActive == true then
+    pending.resolved = true
+    pendingSecretTechnique = nil
+    CountApexedSecretTechnique("ancient-arts-buff")
+    return
+  end
+  if pending.auraActive == false then
+    pending.resolved = true
+    pendingSecretTechnique = nil
+    DebugPrint("Secret Technique without Ancient Arts buff")
+    return
+  end
+
+  -- Aura identity is secret in raid encounters and Mythic+. A successful Secret Technique
+  -- spends all combo points unless Ancient Arts refills them to max.
+  local comboPoints = ReadPlayerComboPoints()
+  if comboPoints == nil then
+    if isFinal then
+      pending.resolved = true
+      pendingSecretTechnique = nil
+      DebugPrint("apex unresolved: combo points unreadable")
+    end
+    return
+  end
+
+  local spentOrRefunded = pending.comboBefore == nil or comboPoints ~= pending.comboBefore or comboPoints == 0
+  if not spentOrRefunded and not isFinal then
+    return
+  end
+
+  pending.resolved = true
+  pendingSecretTechnique = nil
+  if comboPoints > 0 then
+    CountApexedSecretTechnique("combo-point-refill")
+  else
+    DebugPrint("Secret Technique spent combo points")
+  end
+end
+
+local function ScheduleApexResolve(token)
+  local delays = C.apexResolveDelaysSec or { 0, 0.05, 0.15, 0.3 }
+  for index, delay in ipairs(delays) do
+    local isFinal = index == #delays
+    if delay <= 0 or not (C_Timer and C_Timer.After) then
+      ResolvePendingSecretTechnique(token, isFinal or not (C_Timer and C_Timer.After))
+    else
+      C_Timer.After(delay, function()
+        ResolvePendingSecretTechnique(token, isFinal)
+      end)
+    end
+  end
+end
+
+local function NoteSecretTechniqueSent(spellID, castGUID)
+  if spellID ~= C.secretTechniqueSpellID or not session.apexWindowActive then
+    return
+  end
+  local comboBefore = ReadPlayerComboPoints()
+  apexResolveToken = apexResolveToken + 1
+  pendingSecretTechnique = {
+    token = apexResolveToken,
+    castGUID = castGUID,
+    auraActive = AncientArtsBuffState(),
+    comboBefore = comboBefore,
+    resolved = false,
+    succeeded = false,
+  }
+  DebugPrint("Secret Technique sent", "aura", tostring(pendingSecretTechnique.auraActive), "cp", comboBefore)
+end
+
+local function NoteSecretTechniqueSucceeded(spellID, castGUID)
+  if spellID ~= C.secretTechniqueSpellID or not session.apexWindowActive then
+    return
+  end
+  if not pendingSecretTechnique or pendingSecretTechnique.resolved then
+    local comboBefore = ReadPlayerComboPoints()
+    apexResolveToken = apexResolveToken + 1
+    local auraActive = AncientArtsBuffState()
+    -- The buff is consumed by the finisher, so a missing aura after the cast is not proof it was absent.
+    if auraActive == false then
+      auraActive = nil
+    end
+    pendingSecretTechnique = {
+      token = apexResolveToken,
+      castGUID = castGUID,
+      auraActive = auraActive,
+      comboBefore = comboBefore,
+      resolved = false,
+      succeeded = true,
+    }
+  else
+    pendingSecretTechnique.succeeded = true
+    if castGUID then
+      pendingSecretTechnique.castGUID = castGUID
+    end
+  end
+  ScheduleApexResolve(pendingSecretTechnique.token)
+end
+
+local function IsEncounterInProgress()
+  if C_InstanceEncounter and C_InstanceEncounter.IsEncounterInProgress then
+    local ok, inProgress = pcall(C_InstanceEncounter.IsEncounterInProgress)
+    if ok and inProgress == true and not IsSecret(inProgress) then
+      return true
+    end
+  end
+  if IsEncounterInProgress then
+    local ok, inProgress = pcall(IsEncounterInProgress)
+    return ok and inProgress == true and not IsSecret(inProgress)
+  end
+  return false
+end
+
+local function IsRaidEncounterDifficulty(difficultyID)
+  return difficultyID ~= nil and C.raidEncounterDifficultyIDs[difficultyID] == true
+end
+
+local function SyncRaidEncounterWindow()
+  local instanceType, difficultyID = SafeInstanceInfo()
+  if instanceType ~= "raid" and not IsRaidEncounterDifficulty(difficultyID) then
+    return
+  end
+  if IsEncounterInProgress() and not session.apexWindowActive then
+    -- Reload mid-pull: resume counting. Earlier casts in this pull cannot be reconstructed.
+    if session.apexWindowKind ~= "raid-encounter" then
+      BeginApexWindow("raid-encounter", "Raid encounter")
+    else
+      session.apexWindowActive = true
+      RefreshApexHUD()
+    end
+  end
+end
+
+local function SyncMythicDungeonWindow(reason)
+  local instanceType, difficultyID, instanceID = SafeInstanceInfo()
+  local challengeActive = IsChallengeModeActive()
+
+  -- Keystone runs start counting at CHALLENGE_MODE_START, not while the key is being set.
+  if challengeActive then
+    if mythicWindowClosed then
+      return
+    end
+    if not session.apexWindowActive or session.apexWindowKind ~= "mythic-dungeon" then
+      -- Reload or zoning mid-key: start a fresh count. Earlier casts cannot be reconstructed.
+      BeginApexWindow("mythic-dungeon", "Mythic+")
+    end
+    mythicDungeonInstanceID = instanceID
+    return
+  end
+
+  if instanceType == "party" and difficultyID == 23 then
+    if mythicDungeonInstanceID ~= instanceID or session.apexWindowKind ~= "mythic-dungeon" then
+      mythicWindowClosed = false
+      BeginApexWindow("mythic-dungeon", "Mythic dungeon")
+    elseif not session.apexWindowActive and not mythicWindowClosed then
+      session.apexWindowActive = true
+      RefreshApexHUD()
+    end
+    mythicDungeonInstanceID = instanceID
+    return
+  end
+
+  if session.apexWindowKind == "mythic-dungeon" and session.apexWindowActive then
+    mythicDungeonInstanceID = nil
+    mythicWindowClosed = true
+    EndApexWindow(reason or "left-mythic-dungeon")
+  elseif instanceType ~= "party" then
+    mythicDungeonInstanceID = nil
+    mythicWindowClosed = false
+  end
 end
 
 local function ClassifySpell(spellID)
@@ -316,7 +647,54 @@ local function OnUnitSpellcastSent(unit, _, castGUID, spellID)
     return
   end
   spellID = NormalizeSpellID(spellID)
+  NoteSecretTechniqueSent(spellID, castGUID)
   ApplyClassifiedCast(spellID, castGUID, "sent")
+end
+
+local function OnUnitSpellcastSucceeded(unit, castGUID, spellID)
+  if unit ~= "player" then
+    return
+  end
+  spellID = NormalizeSpellID(spellID)
+  if not spellID then
+    return
+  end
+  NoteSecretTechniqueSucceeded(spellID, castGUID)
+end
+
+local function OnEncounterStart(_, encounterName, difficultyID)
+  local instanceType, instanceDifficulty = SafeInstanceInfo()
+  if IsSecret(difficultyID) then
+    difficultyID = instanceDifficulty
+  end
+  local inRaid = instanceType == "raid" or IsRaidEncounterDifficulty(difficultyID) or IsRaidEncounterDifficulty(instanceDifficulty)
+  if not inRaid then
+    DebugPrint("encounter start ignored outside raid", encounterName or "", instanceType or "", difficultyID or "")
+    return
+  end
+  if IsSecret(encounterName) then
+    encounterName = nil
+  end
+  BeginApexWindow("raid-encounter", encounterName)
+end
+
+local function OnEncounterEnd()
+  if session.apexWindowKind == "raid-encounter" then
+    EndApexWindow("encounter-end")
+  end
+end
+
+local function OnChallengeModeStart()
+  mythicWindowClosed = false
+  mythicDungeonInstanceID = select(3, SafeInstanceInfo())
+  BeginApexWindow("mythic-dungeon", "Mythic+")
+end
+
+local function OnChallengeModeStop(reason)
+  if session.apexWindowKind == "mythic-dungeon" then
+    mythicWindowClosed = true
+    EndApexWindow(reason)
+  end
 end
 
 local function StartPoller()
@@ -334,19 +712,28 @@ end
 
 local eventFrame = CreateFrame("Frame")
 eventFrame:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
+eventFrame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 eventFrame:RegisterUnitEvent("UNIT_AURA", "player")
 eventFrame:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
 eventFrame:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
 eventFrame:RegisterEvent("PLAYER_LOGIN")
 eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+eventFrame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 eventFrame:RegisterEvent("EDIT_MODE_LAYOUTS_UPDATED")
 eventFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
 eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+eventFrame:RegisterEvent("ENCOUNTER_START")
+eventFrame:RegisterEvent("ENCOUNTER_END")
+eventFrame:RegisterEvent("CHALLENGE_MODE_START")
+eventFrame:RegisterEvent("CHALLENGE_MODE_COMPLETED")
+eventFrame:RegisterEvent("CHALLENGE_MODE_RESET")
 
 local function OnAddonReady()
   addon.UI:EnsureInitialized()
   StartPoller()
   SyncDanceState("ready")
+  SyncMythicDungeonWindow("ready")
+  SyncRaidEncounterWindow()
   addon.UI:Refresh(session, currentDance)
 end
 
@@ -354,6 +741,41 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
   if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
     OnAddonReady()
     addon.UI:OnEditModeLayoutsUpdated()
+    return
+  end
+
+  if event == "ZONE_CHANGED_NEW_AREA" then
+    SyncMythicDungeonWindow(event)
+    return
+  end
+
+  if event == "UNIT_SPELLCAST_SUCCEEDED" then
+    OnUnitSpellcastSucceeded(...)
+    return
+  end
+
+  if event == "ENCOUNTER_START" then
+    OnEncounterStart(...)
+    return
+  end
+
+  if event == "ENCOUNTER_END" then
+    OnEncounterEnd(...)
+    return
+  end
+
+  if event == "CHALLENGE_MODE_START" then
+    OnChallengeModeStart(...)
+    return
+  end
+
+  if event == "CHALLENGE_MODE_COMPLETED" then
+    OnChallengeModeStop("challenge-completed")
+    return
+  end
+
+  if event == "CHALLENGE_MODE_RESET" then
+    OnChallengeModeStop("challenge-reset")
     return
   end
 
@@ -390,12 +812,21 @@ function addon:ResetSession()
   session.totalGcdUsed = 0
   session.totalGcdCap = 0
   session.history = {}
+  session.apexCount = 0
+  session.apexWindowActive = false
+  session.apexWindowKind = nil
+  session.apexWindowName = nil
+  pendingSecretTechnique = nil
+  mythicDungeonInstanceID = nil
+  mythicWindowClosed = false
   inShadowDance = false
   currentDance = nil
   danceEndsAt = 0
   danceArmedUntil = 0
   lastDanceCastAt = -100
   lastGcdIncrementAt = 0
+  SyncMythicDungeonWindow("reset")
+  SyncRaidEncounterWindow()
   self.UI:Refresh(session, nil)
 end
 
@@ -458,5 +889,15 @@ SlashCmdList["METERIOSSUBTRACKER"] = function(msg)
     addon.UI:Toggle()
     return
   end
-  addon:DebugPrint("commands: lock, unlock, toggle, reset, debug")
+  print("|cff9462ffMeteriosSubTracker|r commands: lock, unlock, toggle, reset, debug")
+  print("Apex: Secret Techniques cast with Ancient Arts active. The HUD counts them for the current raid encounter or Mythic dungeon.")
+  if session.apexWindowName or (session.apexCount or 0) > 0 then
+    print(
+      string.format(
+        "Apexed Secret Techniques: %d%s",
+        session.apexCount or 0,
+        session.apexWindowActive and " (counting)" or ""
+      )
+    )
+  end
 end

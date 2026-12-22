@@ -21,6 +21,29 @@ addon.Config = {
     [426591] = true, -- Goremaw's Bite (Midnight log ID)
   },
 
+  -- Secret Technique player cast. 280720 / 282449 / 1269560 are damage hits, not the cast.
+  secretTechniqueSpellID = 280719,
+
+  -- Ancient Arts rank 4 buff: next damaging finisher expends Shadow Techniques and refills combo points.
+  -- Passive talent that grants the buff is 1268939; the buff players see is 1269163.
+  ancientArtsBuffSpellID = 1269163,
+  apexResolveDelaysSec = { 0, 0.05, 0.15, 0.3 },
+
+  -- Mythic Keystone and non-keystone Mythic dungeons.
+  mythicDungeonDifficultyIDs = {
+    [8] = true,
+    [23] = true,
+  },
+
+  -- Raid encounter difficulties: Normal, Heroic, Mythic, LFR, Mythic flex.
+  raidEncounterDifficultyIDs = {
+    [14] = true,
+    [15] = true,
+    [16] = true,
+    [17] = true,
+    [233] = true,
+  },
+
   spenderSpellIDs = {
     [2098] = true, -- Eviscerate (legacy)
     [196819] = true, -- Eviscerate (Subtlety / Midnight)
@@ -63,5 +86,6 @@ addon.Config = {
     danceIconSpellID = 185422,
     generatorIconSpellID = 197835,
     spenderIconSpellID = 196819,
+    secretTechniqueIconSpellID = 280719,
   },
 }

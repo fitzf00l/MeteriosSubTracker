@@ -72,6 +72,28 @@ local function CreateDanceCell(parent, labelText)
   return cell
 end
 
+local function SetCellCount(cell, spellID, count, activeStyle)
+  if not cell then
+    return
+  end
+  cell.icon:SetTexture(GetSpellIcon(spellID))
+  cell.ratio:SetText(tostring(count or 0))
+  cell.ratio:SetTextColor(1, 1, 1)
+  cell.icon:SetDesaturated(false)
+  cell.icon:SetAlpha(1)
+
+  if activeStyle == "current" then
+    cell.ratio:SetAlpha(1)
+    cell.label:SetAlpha(1)
+  elseif activeStyle == "last" then
+    cell.ratio:SetAlpha(0.95)
+    cell.label:SetAlpha(0.9)
+  else
+    cell.ratio:SetAlpha(0.75)
+    cell.label:SetAlpha(0.75)
+  end
+end
+
 local function SetCellRatio(cell, spellID, used, maxGCD, activeStyle)
   if not cell then
     return
@@ -205,7 +227,7 @@ function UI:EnsureInitialized()
   panel:SetFrameStrata("MEDIUM")
   panel:SetClampedToScreen(true)
   panel:SetScale(db.scale)
-  panel:SetSize(ICON_SIZE * 2 + ICON_GAP, ICON_SIZE)
+  panel:SetSize(ICON_SIZE * 3 + ICON_GAP * 2, ICON_SIZE)
   panel:SetPoint(db.point, UIParent, db.point, db.x, db.y)
   EnableDragOnFrame(panel)
 
@@ -217,8 +239,13 @@ function UI:EnsureInitialized()
   widgets.last.label:SetText("Last")
   widgets.last:SetPoint("LEFT", widgets.current, "RIGHT", ICON_GAP, 0)
 
+  widgets.apex = CreateDanceCell(panel, "A")
+  widgets.apex.label:SetText("Apex")
+  widgets.apex:SetPoint("LEFT", widgets.last, "RIGHT", ICON_GAP, 0)
+
   EnableDragOnFrame(widgets.current)
   EnableDragOnFrame(widgets.last)
+  EnableDragOnFrame(widgets.apex)
 
   frame = panel
   ApplyInteractionState()
@@ -261,6 +288,15 @@ function UI:Refresh(session, currentDance)
   else
     SetCellRatio(widgets.last, spellID, nil, nil, "idle")
   end
+
+  local apexSpellID = C.secretTechniqueIconSpellID or 280719
+  local apexStyle = "idle"
+  if session.apexWindowActive then
+    apexStyle = "current"
+  elseif (session.apexCount or 0) > 0 or session.apexWindowKind then
+    apexStyle = "last"
+  end
+  SetCellCount(widgets.apex, apexSpellID, session.apexCount or 0, apexStyle)
 end
 
 function UI:OnDanceStart()
