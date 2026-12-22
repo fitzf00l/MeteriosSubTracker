@@ -1,11 +1,11 @@
 ## Interface: 120007
 ## X-Min-Interface: 120000
 ## X-Max-Interface: 120007
-## Title: Shadow Dance Tracker
+## Title: MeteriosSubTracker
 ## Notes: Counts combo generators and spenders used during each Shadow Dance (Subtlety Rogue).
 ## Author: quest-puzzle-escape
 ## Version: 1.9.7
-## SavedVariables: ShadowDanceTrackerDB
+## SavedVariables: MeteriosSubTrackerDB
 ## DefaultState: enabled
 
 Config.lua
