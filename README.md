@@ -15,6 +15,16 @@ Update `## Interface:` in `MeteriosSubTracker.toc` to match your client if the a
 - A small HUD shows the **current Dance** (while active) and the previous Dance.
 - **Apex** shows how many Secret Techniques were apexed in the current or most recent raid encounter or Mythic dungeon.
 
+The images below are mocks of the HUD layout. They were not captured in a live WoW client.
+
+![Mock HUD while Shadow Dance is counting](media/hud-shadow-dance-counting.png)
+
+![Mock HUD showing the raid encounter apex count](media/hud-raid-apex-count.png)
+
+![Mock HUD showing the Mythic dungeon apex count](media/hud-mythic-apex-count.png)
+
+![Mock HUD animation of Shadow Dance counting and the apex count](media/hud-dance-and-apex.gif)
+
 ### Slash commands
 
 | Command | Action |
