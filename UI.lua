@@ -72,38 +72,24 @@ local function CreateDanceCell(parent, labelText)
   return cell
 end
 
-local function SetCellCount(cell, spellID, count, activeStyle)
-  if not cell then
-    return
-  end
-  cell.icon:SetTexture(GetSpellIcon(spellID))
-  cell.ratio:SetText(tostring(count or 0))
-  cell.ratio:SetTextColor(1, 1, 1)
-  cell.icon:SetDesaturated(false)
-  cell.icon:SetAlpha(1)
-
-  if activeStyle == "current" then
-    cell.ratio:SetAlpha(1)
-    cell.label:SetAlpha(1)
-  elseif activeStyle == "last" then
-    cell.ratio:SetAlpha(0.95)
-    cell.label:SetAlpha(0.9)
-  else
-    cell.ratio:SetAlpha(0.75)
-    cell.label:SetAlpha(0.75)
-  end
-end
-
-local function SetCellRatio(cell, spellID, used, maxGCD, activeStyle)
+local function SetCellRatio(cell, spellID, used, maxGCD, activeStyle, showZeroRatio)
   if not cell then
     return
   end
   cell.icon:SetTexture(GetSpellIcon(spellID))
 
-  if maxGCD and maxGCD > 0 then
-    cell.ratio:SetText(string.format("%d/%d", used or 0, maxGCD))
+  if showZeroRatio or (maxGCD and maxGCD > 0) then
+    local text = string.format("%d/%d", used or 0, maxGCD or 0)
+    cell.ratio:SetText(text)
+    -- Two-digit ratios are wider than a single GCD count and need a slightly smaller face.
+    if #text > 4 then
+      StyleOutlinedFontString(cell.ratio, 11, "THICKOUTLINE")
+    else
+      StyleOutlinedFontString(cell.ratio, 14, "THICKOUTLINE")
+    end
   else
     cell.ratio:SetText("—")
+    StyleOutlinedFontString(cell.ratio, 14, "THICKOUTLINE")
   end
 
   cell.ratio:SetTextColor(1, 1, 1)
@@ -291,12 +277,20 @@ function UI:Refresh(session, currentDance)
 
   local apexSpellID = C.secretTechniqueIconSpellID or 280719
   local apexStyle = "idle"
+  local apexTotal = session.secretTechniqueCount or 0
+  local showApexRatio = false
   if session.apexWindowActive then
     apexStyle = "current"
-  elseif (session.apexCount or 0) > 0 or session.apexWindowKind then
+    showApexRatio = true
+  elseif session.apexWindowKind or apexTotal > 0 or (session.apexCount or 0) > 0 then
     apexStyle = "last"
+    showApexRatio = true
   end
-  SetCellCount(widgets.apex, apexSpellID, session.apexCount or 0, apexStyle)
+  if showApexRatio then
+    SetCellRatio(widgets.apex, apexSpellID, session.apexCount or 0, apexTotal, apexStyle, true)
+  else
+    SetCellRatio(widgets.apex, apexSpellID, nil, nil, "idle")
+  end
 end
 
 function UI:OnDanceStart()
