@@ -2,9 +2,9 @@
 ## X-Min-Interface: 120000
 ## X-Max-Interface: 120007
 ## Title: MeteriosSubTracker
-## Notes: Counts combo generators and spenders used during each Shadow Dance (Subtlety Rogue).
+## Notes: Counts Shadow Dance generators/spenders and apexed Secret Techniques in raid encounters and Mythic dungeons.
 ## Author: quest-puzzle-escape
-## Version: 1.9.7
+## Version: 1.10.0
 ## SavedVariables: MeteriosSubTrackerDB
 ## DefaultState: enabled
 
