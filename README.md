@@ -1,14 +1,14 @@
-# Shadow Dance Tracker
+# MeteriosSubTracker
 
 World of Warcraft addon for **Subtlety Rogues**. It counts **combo generators** and **combo spenders** cast while **Shadow Dance** is active.
 
 ## Install
 
-1. Copy the `ShadowDanceTracker` folder into your WoW `_retail_/Interface/AddOns/` directory.
+1. Copy the `MeteriosSubTracker` folder into your WoW `_retail_/Interface/AddOns/` directory.
 2. Restart WoW or `/reload`.
-3. Enable **Shadow Dance Tracker** on the character select AddOns screen.
+3. Enable **MeteriosSubTracker** on the character select AddOns screen.
 
-Update `## Interface:` in `ShadowDanceTracker.toc` to match your client if the addon is marked out of date (use the TOC number from a recent addon or `/dump GetBuildInfo()`).
+Update `## Interface:` in `MeteriosSubTracker.toc` to match your client if the addon is marked out of date (use the TOC number from a recent addon or `/dump GetBuildInfo()`).
 
 ## Usage
 
@@ -25,6 +25,8 @@ Update `## Interface:` in `ShadowDanceTracker.toc` to match your client if the a
 | `/sdt lock` | Prevent dragging |
 | `/sdt unlock` | Allow dragging |
 
+`/meteriossubtracker` is an alias for `/sdt`.
+
 ## What counts as what
 
 **Generators (builders):** Shadowstrike, Backstab, Shuriken Storm, Shuriken Toss, Cheap Shot, Goremaw's Bite (if talented).
@@ -39,7 +41,7 @@ Classification uses spell IDs with name fallback. If a new Midnight patch reuses
 - Uses **`UNIT_SPELLCAST_SUCCEEDED`** on your character to count generators/spenders during Dance.
 
 Blizzard blocked **`COMBAT_LOG_EVENT_UNFILTERED`** in Midnight’s addon API changes; this addon does not register it.
-- `/sdt reset` clears counters; position is saved in `ShadowDanceTrackerDB`.
+- `/sdt reset` clears counters; position is saved in `MeteriosSubTrackerDB`.
 
 ## Optional: compare to WCL Coach
 

@@ -28,7 +28,7 @@ function addon:DebugPrint(...)
   if not debugMode then
     return
   end
-  print("|cff9462ffSDT debug:|r", ...)
+  print("|cff9462ffMST debug:|r", ...)
 end
 
 local function DebugPrint(...)
@@ -429,13 +429,13 @@ function addon:SetDebug(enabled)
   )
 end
 
-SLASH_SHADOWDANCETRACKER1 = "/sdt"
-SLASH_SHADOWDANCETRACKER2 = "/shadowdancetracker"
+SLASH_METERIOSSUBTRACKER1 = "/sdt"
+SLASH_METERIOSSUBTRACKER2 = "/meteriossubtracker"
 local function TrimMsg(msg)
   return (msg or ""):match("^%s*(.-)%s*$"):lower()
 end
 
-SlashCmdList["SHADOWDANCETRACKER"] = function(msg)
+SlashCmdList["METERIOSSUBTRACKER"] = function(msg)
   msg = TrimMsg(msg)
   if msg == "reset" then
     addon:ResetSession()

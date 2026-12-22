@@ -14,8 +14,8 @@ local ICON_SIZE = C.iconSize or 36
 local ICON_GAP = C.iconGap or 6
 
 local function EnsureDB()
-  ShadowDanceTrackerDB = ShadowDanceTrackerDB or {}
-  db = ShadowDanceTrackerDB
+  MeteriosSubTrackerDB = MeteriosSubTrackerDB or {}
+  db = MeteriosSubTrackerDB
   db.point = db.point or "CENTER"
   db.x = db.x or 0
   db.y = db.y or 100
@@ -174,8 +174,8 @@ local function InstallEditModeHooks()
   end
 
   if EventRegistry and EventRegistry.RegisterCallback then
-    EventRegistry:RegisterCallback("EditMode.Enter", onEditModeChanged, "ShadowDanceTracker")
-    EventRegistry:RegisterCallback("EditMode.Exit", onEditModeChanged, "ShadowDanceTracker")
+    EventRegistry:RegisterCallback("EditMode.Enter", onEditModeChanged, "MeteriosSubTracker")
+    EventRegistry:RegisterCallback("EditMode.Exit", onEditModeChanged, "MeteriosSubTracker")
   end
 
   if EditModeManagerFrame then
@@ -201,7 +201,7 @@ function UI:EnsureInitialized()
   initialized = true
   EnsureDB()
 
-  local panel = CreateFrame("Frame", "ShadowDanceTrackerFrame", UIParent)
+  local panel = CreateFrame("Frame", "MeteriosSubTrackerFrame", UIParent)
   panel:SetFrameStrata("MEDIUM")
   panel:SetClampedToScreen(true)
   panel:SetScale(db.scale)
