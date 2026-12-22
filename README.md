@@ -14,6 +14,7 @@ Update `## Interface:` in `MeteriosSubTracker.toc` to match your client if the a
 
 - A small HUD shows the **current Dance** (while active) and the previous Dance.
 - **Apex** shows apexed Secret Techniques over total Secret Techniques in the current or most recent raid encounter or Mythic dungeon, in the same `used/total` style as the Dance cells. For example, `5/6` means 5 of 6 Secret Techniques in that window were apexed.
+- During that raid encounter or Mythic dungeon window, the Apex cell flashes **green** when a Secret Technique is apexed and **red** when it is not, for 0.4 seconds, then returns to its normal color. The ratio stays visible during the flash.
 
 The images below are mocks of the HUD layout. They were not captured in a live WoW client.
 
@@ -61,7 +62,7 @@ Trash and time between raid pulls are outside the raid-encounter count.
 
 - Uses **`UNIT_AURA`** and **`GetPlayerAuraBySpellID`** to detect Shadow Dance (no combat log).
 - Uses **`UNIT_SPELLCAST_SENT`** on your character to count generators/spenders during Dance.
-- Detects an apexed Secret Technique from the player cast of spell `280719`. Each successful Secret Technique in the window adds 1 to the denominator. If the Ancient Arts buff can be read, the cast counts as apexed when that buff was up. During raid encounters and Mythic+, aura identity is often secret, so the addon then counts the cast as apexed when combo points are refilled instead of spent. Player combo points stay readable in Midnight. The Apex cell shows that ratio, for example `5/6`.
+- Detects an apexed Secret Technique from the player cast of spell `280719`. Each successful Secret Technique in the window adds 1 to the denominator. If the Ancient Arts buff can be read, the cast counts as apexed when that buff was up. During raid encounters and Mythic+, aura identity is often secret, so the addon then counts the cast as apexed when combo points are refilled instead of spent. Player combo points stay readable in Midnight. The Apex cell shows that ratio, for example `5/6`, and flashes green or red when that cast can be classified. Classification, counting, and the flash only run during a raid encounter or Mythic dungeon window. If the aura is secret and combo points stay unreadable, the cast is not classified and the cell does not flash.
 
 Blizzard blocked **`COMBAT_LOG_EVENT_UNFILTERED`** in Midnight’s addon API changes; this addon does not register it.
 - `/sdt reset` clears counters; position is saved in `MeteriosSubTrackerDB`.

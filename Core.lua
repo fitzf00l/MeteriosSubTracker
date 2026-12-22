@@ -212,6 +212,12 @@ local function EndApexWindow(reason)
   RefreshApexHUD()
 end
 
+local function FlashApexResult(apexed)
+  if addon.UI and addon.UI.FlashApex then
+    addon.UI:FlashApex(apexed)
+  end
+end
+
 local function CountApexedSecretTechnique(source)
   if not session.apexWindowActive then
     return
@@ -224,6 +230,7 @@ local function CountApexedSecretTechnique(source)
     session.secretTechniqueCount
   )
   RefreshApexHUD()
+  FlashApexResult(true)
 end
 
 local function CountSecretTechniqueCast(castGUID)
@@ -257,6 +264,7 @@ local function ResolvePendingSecretTechnique(token, isFinal)
     pending.resolved = true
     pendingSecretTechnique = nil
     DebugPrint("Secret Technique without Ancient Arts buff")
+    FlashApexResult(false)
     return
   end
 
@@ -283,6 +291,7 @@ local function ResolvePendingSecretTechnique(token, isFinal)
     CountApexedSecretTechnique("combo-point-refill")
   else
     DebugPrint("Secret Technique spent combo points")
+    FlashApexResult(false)
   end
 end
 
@@ -921,6 +930,7 @@ SlashCmdList["METERIOSSUBTRACKER"] = function(msg)
   end
   print("|cff9462ffMeteriosSubTracker|r commands: lock, unlock, toggle, reset, debug")
   print("Apex: apexed Secret Techniques / total Secret Techniques in the current raid encounter or Mythic dungeon, shown like 5/6.")
+  print("The Apex cell flashes green when a Secret Technique is apexed and red when it is not, then returns to its normal color.")
   if session.apexWindowName or (session.secretTechniqueCount or 0) > 0 or (session.apexCount or 0) > 0 then
     print(
       string.format(
