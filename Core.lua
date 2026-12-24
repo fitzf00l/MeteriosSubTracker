@@ -728,6 +728,8 @@ eventFrame:RegisterEvent("CHALLENGE_MODE_START")
 eventFrame:RegisterEvent("CHALLENGE_MODE_COMPLETED")
 eventFrame:RegisterEvent("CHALLENGE_MODE_RESET")
 
+local loadedAnnounced = false
+
 local function OnAddonReady()
   addon.UI:EnsureInitialized()
   StartPoller()
@@ -735,6 +737,10 @@ local function OnAddonReady()
   SyncMythicDungeonWindow("ready")
   SyncRaidEncounterWindow()
   addon.UI:Refresh(session, currentDance)
+  if not loadedAnnounced then
+    loadedAnnounced = true
+    print("|cff9462ffMeteriosSubTracker|r loaded. Type /sdt for commands.")
+  end
 end
 
 eventFrame:SetScript("OnEvent", function(_, event, ...)
