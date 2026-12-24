@@ -1,10 +1,10 @@
-## Interface: 120007
+## Interface: 120107
 ## X-Min-Interface: 120000
-## X-Max-Interface: 120007
+## X-Max-Interface: 120107
 ## Title: MeteriosSubTracker
 ## Notes: Counts Shadow Dance generators/spenders and apexed Secret Techniques in raid encounters and Mythic dungeons.
 ## Author: quest-puzzle-escape
-## Version: 1.10.0
+## Version: 1.10.1
 ## SavedVariables: MeteriosSubTrackerDB
 ## DefaultState: enabled
 

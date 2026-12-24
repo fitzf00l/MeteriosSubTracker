@@ -4,11 +4,17 @@ World of Warcraft addon for **Subtlety Rogues**. It counts **combo generators** 
 
 ## Install
 
-1. Copy the `MeteriosSubTracker` folder into your WoW `_retail_/Interface/AddOns/` directory.
-2. Restart WoW or `/reload`.
-3. Enable **MeteriosSubTracker** on the character select AddOns screen.
+WoW only loads an addon when the folder name matches the `.toc` file inside it.
 
-Update `## Interface:` in `MeteriosSubTracker.toc` to match your client if the addon is marked out of date (use the TOC number from a recent addon or `/dump GetBuildInfo()`).
+1. Put the addon files in `_retail_/Interface/AddOns/MeteriosSubTracker/`. That folder must contain `MeteriosSubTracker.toc`.
+2. If you updated an existing `ShadowDanceTracker` install in place, either rename that folder to `MeteriosSubTracker`, or leave the old folder name. This repo also includes `ShadowDanceTracker.toc` so the old folder still loads.
+3. If you downloaded the GitHub ZIP, the extracted folder is `MeteriosSubTracker-main`. Rename it to `MeteriosSubTracker`.
+4. Restart WoW, or `/reload`.
+5. On the character select AddOns screen, enable **MeteriosSubTracker**. If it is marked out of date, enable **Load out of date AddOns**.
+
+The HUD is shown by default near the center of the screen. If the addon loaded but the HUD is hidden, type `/sdt toggle`.
+
+Update `## Interface:` in the `.toc` files if a later patch marks the addon out of date (use `/dump select(4, GetBuildInfo())`).
 
 ## Usage
 
