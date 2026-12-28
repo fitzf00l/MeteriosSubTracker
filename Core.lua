@@ -184,6 +184,17 @@ local function IsMythicDungeonDifficulty(difficultyID)
   return difficultyID ~= nil and C.mythicDungeonDifficultyIDs[difficultyID] == true
 end
 
+function addon:IsApexTrackerEnabled()
+  if not UnitName then
+    return false
+  end
+  local ok, name = pcall(UnitName, "player")
+  if not ok or IsSecret(name) or type(name) ~= "string" then
+    return false
+  end
+  return name:lower() == (C.apexCharacterName or "Meterio"):lower()
+end
+
 local function RefreshApexHUD()
   if addon.UI and addon.UI.Refresh then
     addon.UI:Refresh(session, currentDance)
@@ -191,6 +202,9 @@ local function RefreshApexHUD()
 end
 
 local function BeginApexWindow(kind, name)
+  if not addon:IsApexTrackerEnabled() then
+    return
+  end
   session.apexCount = 0
   session.secretTechniqueCount = 0
   session.apexWindowActive = true
@@ -213,6 +227,9 @@ local function EndApexWindow(reason)
 end
 
 local function FlashApexResult(apexed)
+  if not addon:IsApexTrackerEnabled() then
+    return
+  end
   if addon.UI and addon.UI.FlashApex then
     addon.UI:FlashApex(apexed)
   end
@@ -250,7 +267,7 @@ end
 
 local function ResolvePendingSecretTechnique(token, isFinal)
   local pending = pendingSecretTechnique
-  if not pending or pending.token ~= token or pending.resolved then
+  if not pending or pending.token ~= token or pending.resolved or not addon:IsApexTrackerEnabled() then
     return
   end
 
@@ -310,7 +327,7 @@ local function ScheduleApexResolve(token)
 end
 
 local function NoteSecretTechniqueSent(spellID, castGUID)
-  if spellID ~= C.secretTechniqueSpellID or not session.apexWindowActive then
+  if spellID ~= C.secretTechniqueSpellID or not session.apexWindowActive or not addon:IsApexTrackerEnabled() then
     return
   end
   local comboBefore = ReadPlayerComboPoints()
@@ -327,7 +344,7 @@ local function NoteSecretTechniqueSent(spellID, castGUID)
 end
 
 local function NoteSecretTechniqueSucceeded(spellID, castGUID)
-  if spellID ~= C.secretTechniqueSpellID or not session.apexWindowActive then
+  if spellID ~= C.secretTechniqueSpellID or not session.apexWindowActive or not addon:IsApexTrackerEnabled() then
     return
   end
   if castGUID and castGUID == lastCountedSecretTechniqueGUID then
@@ -378,6 +395,9 @@ local function IsRaidEncounterDifficulty(difficultyID)
 end
 
 local function SyncRaidEncounterWindow()
+  if not addon:IsApexTrackerEnabled() then
+    return
+  end
   local instanceType, difficultyID = SafeInstanceInfo()
   if instanceType ~= "raid" and not IsRaidEncounterDifficulty(difficultyID) then
     return
@@ -394,6 +414,9 @@ local function SyncRaidEncounterWindow()
 end
 
 local function SyncMythicDungeonWindow(reason)
+  if not addon:IsApexTrackerEnabled() then
+    return
+  end
   local instanceType, difficultyID, instanceID = SafeInstanceInfo()
   local challengeActive = IsChallengeModeActive()
 
@@ -931,6 +954,13 @@ SlashCmdList["METERIOSSUBTRACKER"] = function(msg)
   print("|cff9462ffMeteriosSubTracker|r commands: lock, unlock, toggle, reset, debug")
   print("Apex: apexed Secret Techniques / total Secret Techniques in the current raid encounter or Mythic dungeon, shown like 5/6.")
   print("The Apex cell flashes green when a Secret Technique is apexed and red when it is not, then returns to its normal color.")
+  print(
+    string.format(
+      "The Apex tracker is only enabled for the character %s. It is %s on this character.",
+      C.apexCharacterName or "Meterio",
+      addon:IsApexTrackerEnabled() and "enabled" or "disabled"
+    )
+  )
   if session.apexWindowName or (session.secretTechniqueCount or 0) > 0 or (session.apexCount or 0) > 0 then
     print(
       string.format(

@@ -21,6 +21,9 @@ addon.Config = {
     [426591] = true, -- Goremaw's Bite (Midnight log ID)
   },
 
+  -- The Apex tracker is only enabled on this player character.
+  apexCharacterName = "Meterio",
+
   -- Secret Technique player cast. 280720 / 282449 / 1269560 are damage hits, not the cast.
   secretTechniqueSpellID = 280719,
 

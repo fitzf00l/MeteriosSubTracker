@@ -294,6 +294,14 @@ function UI:Refresh(session, currentDance)
     SetCellRatio(widgets.last, spellID, nil, nil, "idle")
   end
 
+  if not addon:IsApexTrackerEnabled() then
+    widgets.apex:Hide()
+    frame:SetSize(ICON_SIZE * 2 + ICON_GAP, ICON_SIZE)
+    return
+  end
+  widgets.apex:Show()
+  frame:SetSize(ICON_SIZE * 3 + ICON_GAP * 2, ICON_SIZE)
+
   local apexSpellID = C.secretTechniqueIconSpellID or 280719
   local apexStyle = "idle"
   local apexTotal = session.secretTechniqueCount or 0
@@ -314,6 +322,9 @@ function UI:Refresh(session, currentDance)
 end
 
 function UI:FlashApex(apexed)
+  if not addon:IsApexTrackerEnabled() then
+    return
+  end
   self:EnsureInitialized()
   apexFlashToken = apexFlashToken + 1
   local token = apexFlashToken

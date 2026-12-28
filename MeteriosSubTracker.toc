@@ -4,7 +4,7 @@
 ## Title: MeteriosSubTracker
 ## Notes: Counts Shadow Dance generators/spenders and shows apexed Secret Techniques as a ratio in raid encounters and Mythic dungeons. The Apex cell flashes green or red for each classified Secret Technique.
 ## Author: quest-puzzle-escape
-## Version: 1.10.2
+## Version: 1.10.3
 ## SavedVariables: MeteriosSubTrackerDB
 ## DefaultState: enabled
 

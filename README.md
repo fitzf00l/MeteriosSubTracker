@@ -15,6 +15,7 @@ Update `## Interface:` in `MeteriosSubTracker.toc` to match your client if the a
 - A small HUD shows the **current Dance** (while active) and the previous Dance.
 - **Apex** shows apexed Secret Techniques over total Secret Techniques in the current or most recent raid encounter or Mythic dungeon, in the same `used/total` style as the Dance cells. For example, `5/6` means 5 of 6 Secret Techniques in that window were apexed.
 - During that raid encounter or Mythic dungeon window, the Apex cell flashes **green** when a Secret Technique is apexed and **red** when it is not, for 0.4 seconds, then returns to its normal color. The ratio stays visible during the flash.
+- The Apex tracker is only enabled for the character **Meterio**. On any other character, the Apex cell is hidden and Secret Techniques are not tracked or flashed. The Now and Last Shadow Dance cells work on every character.
 
 The images below are mocks of the HUD layout. They were not captured in a live WoW client.
 
