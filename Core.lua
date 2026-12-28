@@ -16,6 +16,7 @@ local session = {
   totalGcdCap = 0,
   history = {},
   apexCount = 0,
+  secretTechniqueCount = 0,
   apexWindowActive = false,
   apexWindowKind = nil,
   apexWindowName = nil,
@@ -23,6 +24,7 @@ local session = {
 
 local pendingSecretTechnique = nil
 local apexResolveToken = 0
+local lastCountedSecretTechniqueGUID = nil
 local mythicDungeonInstanceID = nil
 local mythicWindowClosed = false
 
@@ -190,10 +192,12 @@ end
 
 local function BeginApexWindow(kind, name)
   session.apexCount = 0
+  session.secretTechniqueCount = 0
   session.apexWindowActive = true
   session.apexWindowKind = kind
   session.apexWindowName = name
   pendingSecretTechnique = nil
+  lastCountedSecretTechniqueGUID = nil
   DebugPrint("apex window start", kind, name or "")
   RefreshApexHUD()
 end
@@ -204,8 +208,14 @@ local function EndApexWindow(reason)
   end
   session.apexWindowActive = false
   pendingSecretTechnique = nil
-  DebugPrint("apex window end", reason or "", session.apexCount)
+  DebugPrint("apex window end", reason or "", session.apexCount, session.secretTechniqueCount)
   RefreshApexHUD()
+end
+
+local function FlashApexResult(apexed)
+  if addon.UI and addon.UI.FlashApex then
+    addon.UI:FlashApex(apexed)
+  end
 end
 
 local function CountApexedSecretTechnique(source)
@@ -213,7 +223,28 @@ local function CountApexedSecretTechnique(source)
     return
   end
   session.apexCount = (session.apexCount or 0) + 1
-  DebugPrint("apexed Secret Technique", source or "", session.apexCount)
+  DebugPrint(
+    "apexed Secret Technique",
+    source or "",
+    session.apexCount,
+    session.secretTechniqueCount
+  )
+  RefreshApexHUD()
+  FlashApexResult(true)
+end
+
+local function CountSecretTechniqueCast(castGUID)
+  if not session.apexWindowActive then
+    return
+  end
+  if castGUID and castGUID == lastCountedSecretTechniqueGUID then
+    return
+  end
+  if castGUID then
+    lastCountedSecretTechniqueGUID = castGUID
+  end
+  session.secretTechniqueCount = (session.secretTechniqueCount or 0) + 1
+  DebugPrint("Secret Technique cast", session.apexCount, session.secretTechniqueCount)
   RefreshApexHUD()
 end
 
@@ -233,6 +264,7 @@ local function ResolvePendingSecretTechnique(token, isFinal)
     pending.resolved = true
     pendingSecretTechnique = nil
     DebugPrint("Secret Technique without Ancient Arts buff")
+    FlashApexResult(false)
     return
   end
 
@@ -259,6 +291,7 @@ local function ResolvePendingSecretTechnique(token, isFinal)
     CountApexedSecretTechnique("combo-point-refill")
   else
     DebugPrint("Secret Technique spent combo points")
+    FlashApexResult(false)
   end
 end
 
@@ -297,6 +330,10 @@ local function NoteSecretTechniqueSucceeded(spellID, castGUID)
   if spellID ~= C.secretTechniqueSpellID or not session.apexWindowActive then
     return
   end
+  if castGUID and castGUID == lastCountedSecretTechniqueGUID then
+    return
+  end
+  CountSecretTechniqueCast(castGUID)
   if not pendingSecretTechnique or pendingSecretTechnique.resolved then
     local comboBefore = ReadPlayerComboPoints()
     apexResolveToken = apexResolveToken + 1
@@ -819,10 +856,12 @@ function addon:ResetSession()
   session.totalGcdCap = 0
   session.history = {}
   session.apexCount = 0
+  session.secretTechniqueCount = 0
   session.apexWindowActive = false
   session.apexWindowKind = nil
   session.apexWindowName = nil
   pendingSecretTechnique = nil
+  lastCountedSecretTechniqueGUID = nil
   mythicDungeonInstanceID = nil
   mythicWindowClosed = false
   inShadowDance = false
@@ -896,12 +935,14 @@ SlashCmdList["METERIOSSUBTRACKER"] = function(msg)
     return
   end
   print("|cff9462ffMeteriosSubTracker|r commands: lock, unlock, toggle, reset, debug")
-  print("Apex: Secret Techniques cast with Ancient Arts active. The HUD counts them for the current raid encounter or Mythic dungeon.")
-  if session.apexWindowName or (session.apexCount or 0) > 0 then
+  print("Apex: apexed Secret Techniques / total Secret Techniques in the current raid encounter or Mythic dungeon, shown like 5/6.")
+  print("The Apex cell flashes green when a Secret Technique is apexed and red when it is not, then returns to its normal color.")
+  if session.apexWindowName or (session.secretTechniqueCount or 0) > 0 or (session.apexCount or 0) > 0 then
     print(
       string.format(
-        "Apexed Secret Techniques: %d%s",
+        "Apexed Secret Techniques: %d/%d%s",
         session.apexCount or 0,
+        session.secretTechniqueCount or 0,
         session.apexWindowActive and " (counting)" or ""
       )
     )

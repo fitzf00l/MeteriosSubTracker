@@ -9,6 +9,8 @@ local db
 local initialized = false
 local widgets = {}
 local editModeHooksInstalled = false
+local apexFlash = nil
+local apexFlashToken = 0
 
 local ICON_SIZE = C.iconSize or 36
 local ICON_GAP = C.iconGap or 6
@@ -66,44 +68,47 @@ local function CreateDanceCell(parent, labelText)
   StyleOutlinedFontString(label, 10, "OUTLINE")
   label:SetText(labelText)
 
+  cell.bg = bg
   cell.icon = icon
   cell.ratio = ratio
   cell.label = label
   return cell
 end
 
-local function SetCellCount(cell, spellID, count, activeStyle)
+local function ApplyApexFlash(cell)
   if not cell then
     return
   end
-  cell.icon:SetTexture(GetSpellIcon(spellID))
-  cell.ratio:SetText(tostring(count or 0))
-  cell.ratio:SetTextColor(1, 1, 1)
-  cell.icon:SetDesaturated(false)
-  cell.icon:SetAlpha(1)
-
-  if activeStyle == "current" then
-    cell.ratio:SetAlpha(1)
-    cell.label:SetAlpha(1)
-  elseif activeStyle == "last" then
-    cell.ratio:SetAlpha(0.95)
-    cell.label:SetAlpha(0.9)
+  if apexFlash == "apexed" then
+    cell.ratio:SetTextColor(0.2, 1, 0.25)
+    cell.bg:SetColorTexture(0, 0.55, 0.1, 0.85)
+  elseif apexFlash == "missed" then
+    cell.ratio:SetTextColor(1, 0.2, 0.2)
+    cell.bg:SetColorTexture(0.65, 0, 0, 0.85)
   else
-    cell.ratio:SetAlpha(0.75)
-    cell.label:SetAlpha(0.75)
+    cell.ratio:SetTextColor(1, 1, 1)
+    cell.bg:SetColorTexture(0, 0, 0, 0.5)
   end
 end
 
-local function SetCellRatio(cell, spellID, used, maxGCD, activeStyle)
+local function SetCellRatio(cell, spellID, used, maxGCD, activeStyle, showZeroRatio)
   if not cell then
     return
   end
   cell.icon:SetTexture(GetSpellIcon(spellID))
 
-  if maxGCD and maxGCD > 0 then
-    cell.ratio:SetText(string.format("%d/%d", used or 0, maxGCD))
+  if showZeroRatio or (maxGCD and maxGCD > 0) then
+    local text = string.format("%d/%d", used or 0, maxGCD or 0)
+    cell.ratio:SetText(text)
+    -- Two-digit ratios are wider than a single GCD count and need a slightly smaller face.
+    if #text > 4 then
+      StyleOutlinedFontString(cell.ratio, 11, "THICKOUTLINE")
+    else
+      StyleOutlinedFontString(cell.ratio, 14, "THICKOUTLINE")
+    end
   else
     cell.ratio:SetText("—")
+    StyleOutlinedFontString(cell.ratio, 14, "THICKOUTLINE")
   end
 
   cell.ratio:SetTextColor(1, 1, 1)
@@ -291,12 +296,42 @@ function UI:Refresh(session, currentDance)
 
   local apexSpellID = C.secretTechniqueIconSpellID or 280719
   local apexStyle = "idle"
+  local apexTotal = session.secretTechniqueCount or 0
+  local showApexRatio = false
   if session.apexWindowActive then
     apexStyle = "current"
-  elseif (session.apexCount or 0) > 0 or session.apexWindowKind then
+    showApexRatio = true
+  elseif session.apexWindowKind or apexTotal > 0 or (session.apexCount or 0) > 0 then
     apexStyle = "last"
+    showApexRatio = true
   end
-  SetCellCount(widgets.apex, apexSpellID, session.apexCount or 0, apexStyle)
+  if showApexRatio then
+    SetCellRatio(widgets.apex, apexSpellID, session.apexCount or 0, apexTotal, apexStyle, true)
+  else
+    SetCellRatio(widgets.apex, apexSpellID, nil, nil, "idle")
+  end
+  ApplyApexFlash(widgets.apex)
+end
+
+function UI:FlashApex(apexed)
+  self:EnsureInitialized()
+  apexFlashToken = apexFlashToken + 1
+  local token = apexFlashToken
+  apexFlash = apexed and "apexed" or "missed"
+  ApplyApexFlash(widgets.apex)
+  local duration = addon.Config.apexFlashSec or 0.4
+  if C_Timer and C_Timer.After then
+    C_Timer.After(duration, function()
+      if token ~= apexFlashToken then
+        return
+      end
+      apexFlash = nil
+      ApplyApexFlash(widgets.apex)
+    end)
+  else
+    apexFlash = nil
+    ApplyApexFlash(widgets.apex)
+  end
 end
 
 function UI:OnDanceStart()
