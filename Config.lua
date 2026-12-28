@@ -28,6 +28,8 @@ addon.Config = {
   -- Passive talent that grants the buff is 1268939; the buff players see is 1269163.
   ancientArtsBuffSpellID = 1269163,
   apexResolveDelaysSec = { 0, 0.05, 0.15, 0.3 },
+  -- How long the Apex cell stays green or red after a classified Secret Technique.
+  apexFlashSec = 0.4,
 
   -- Mythic Keystone and non-keystone Mythic dungeons.
   mythicDungeonDifficultyIDs = {
