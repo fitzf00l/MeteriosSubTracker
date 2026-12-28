@@ -1,0 +1,14 @@
+## Interface: 120107
+## X-Min-Interface: 120000
+## X-Max-Interface: 120107
+## Title: MeteriosSubTracker
+## Notes: Counts Shadow Dance generators/spenders and shows apexed Secret Techniques as a ratio in raid encounters and Mythic dungeons. The Apex cell flashes green or red for each classified Secret Technique.
+## Author: quest-puzzle-escape
+## Version: 1.10.3
+## SavedVariables: MeteriosSubTrackerDB
+## DefaultState: enabled
+
+Config.lua
+Gcd.lua
+Core.lua
+UI.lua

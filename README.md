@@ -4,11 +4,22 @@ World of Warcraft addon for **Subtlety Rogues**. It counts **combo generators** 
 
 ## Install
 
-1. Copy the `MeteriosSubTracker` folder into your WoW `_retail_/Interface/AddOns/` directory.
-2. Restart WoW or `/reload`.
-3. Enable **MeteriosSubTracker** on the character select AddOns screen.
+WoW only lists an addon when this exact file exists:
 
-Update `## Interface:` in `MeteriosSubTracker.toc` to match your client if the addon is marked out of date (use the TOC number from a recent addon or `/dump GetBuildInfo()`).
+`World of Warcraft/_retail_/Interface/AddOns/MeteriosSubTracker/MeteriosSubTracker.toc`
+
+1. Create `_retail_/Interface/AddOns/MeteriosSubTracker/`.
+2. Copy `MeteriosSubTracker.toc`, `Config.lua`, `Gcd.lua`, `Core.lua`, and `UI.lua` directly into that folder. Do not leave them in an extra nested folder, and do not drop them loose in `AddOns`.
+3. If you downloaded the GitHub ZIP, the extracted folder is `MeteriosSubTracker-main`. Either rename it to `MeteriosSubTracker`, or copy it as-is: this repo includes `MeteriosSubTracker-main.toc`.
+4. If an older `ShadowDanceTracker` folder is still present, delete it after the new folder is in place.
+5. Fully quit WoW and start it again. `/reload` is not enough after adding a new folder.
+6. On the character select **AddOns** screen, clear the search box and enable **MeteriosSubTracker**. If it is marked out of date, enable **Load out of date AddOns**.
+
+When the addon loads, chat shows `MeteriosSubTracker loaded`. The HUD is shown by default near the center of the screen. If chat shows that message but the HUD is hidden, type `/sdt toggle`.
+
+This repo also ships `ShadowDanceTracker.toc` and `ShadowDanceTracker-main.toc` so an old folder name can still load under the title **MeteriosSubTracker**.
+
+Update `## Interface:` in the `.toc` files if a later patch marks the addon out of date (use `/dump select(4, GetBuildInfo())`).
 
 ## Usage
 
