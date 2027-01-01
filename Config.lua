@@ -2,7 +2,14 @@ local addonName, addon = ...
 
 addon.Config = {
   shadowDanceCastSpellID = 185313,
-  shadowDanceDurationSec = 8,
+  shadowDanceDurationSec = 6,
+
+  -- Deepening Shadows extends Shadow Dance by 150% of the haste from rating.
+  deepeningShadowsSpellID = 185314,
+  deepeningShadowsHasteScale = 1.5,
+  -- The First Dance buff adds 4 seconds before Deepening Shadows applies.
+  firstDanceBuffSpellID = 470678,
+  firstDanceBonusSec = 4,
   shadowDanceShapeshiftForm = 2,
   shadowDanceArmSec = 2.5,
 

@@ -274,7 +274,6 @@ function UI:Refresh(session, currentDance)
   currentDance = currentDance or addon:GetCurrentDance()
   local active = addon:IsInShadowDance()
   local spellID = C.danceIconSpellID or 185422
-  local defaultMax = addon:MaxGCDsInSeconds(addon.Config.shadowDanceDurationSec)
 
   local last = session.history and session.history[1]
   local lastUsed = last and last.gcdUsed or 0
@@ -282,7 +281,7 @@ function UI:Refresh(session, currentDance)
 
   if active and currentDance then
     local used = addon:GetDanceGcdUsed(currentDance)
-    local maxGCD = currentDance.maxGCDs or defaultMax
+    local maxGCD = currentDance.maxGCDs or addon:MaxGCDsInSeconds(addon:EstimateDanceSeconds(false))
     SetCellRatio(widgets.current, spellID, used, maxGCD, "current")
   else
     SetCellRatio(widgets.current, spellID, nil, nil, "idle")
