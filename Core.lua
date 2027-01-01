@@ -248,55 +248,55 @@ local function CountSecretTechniqueCast(castGUID)
   RefreshApexHUD()
 end
 
+local function FinishPendingSecretTechnique(pending)
+  pending.resolved = true
+  if pendingSecretTechnique == pending then
+    pendingSecretTechnique = nil
+  end
+end
+
 local function ResolvePendingSecretTechnique(token, isFinal)
   local pending = pendingSecretTechnique
   if not pending or pending.token ~= token or pending.resolved then
     return
   end
 
-  if pending.auraActive == true then
-    pending.resolved = true
-    pendingSecretTechnique = nil
-    CountApexedSecretTechnique("ancient-arts-buff")
-    return
-  end
-  if pending.auraActive == false then
-    pending.resolved = true
-    pendingSecretTechnique = nil
-    DebugPrint("Secret Technique without Ancient Arts buff")
-    FlashApexResult(false)
+  if pending.buffSignal then
+    FinishPendingSecretTechnique(pending)
+    CountApexedSecretTechnique(pending.buffSignal)
     return
   end
 
-  -- Aura identity is secret in raid encounters and Mythic+. A successful Secret Technique
-  -- spends all combo points unless Ancient Arts refills them to max.
+  -- A successful Secret Technique spends all combo points unless Ancient Arts refills them.
+  -- The spend can show up before the refill, so a miss is only called once the wait ends.
   local comboPoints = ReadPlayerComboPoints()
   if comboPoints == nil then
     if isFinal then
-      pending.resolved = true
-      pendingSecretTechnique = nil
+      FinishPendingSecretTechnique(pending)
       DebugPrint("apex unresolved: combo points unreadable")
     end
     return
   end
 
-  local spentOrRefunded = pending.comboBefore == nil or comboPoints ~= pending.comboBefore or comboPoints == 0
-  if not spentOrRefunded and not isFinal then
+  if comboPoints == 0 then
+    pending.sawSpend = true
+  end
+  local refilled = comboPoints > 0 and (pending.sawSpend or (pending.comboBefore ~= nil and comboPoints ~= pending.comboBefore))
+  if not refilled and not isFinal then
     return
   end
 
-  pending.resolved = true
-  pendingSecretTechnique = nil
+  FinishPendingSecretTechnique(pending)
   if comboPoints > 0 then
     CountApexedSecretTechnique("combo-point-refill")
   else
-    DebugPrint("Secret Technique spent combo points")
+    DebugPrint("Secret Technique spent combo points", "cp", comboPoints)
     FlashApexResult(false)
   end
 end
 
 local function ScheduleApexResolve(token)
-  local delays = C.apexResolveDelaysSec or { 0, 0.05, 0.15, 0.3 }
+  local delays = C.apexResolveDelaysSec or { 0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5 }
   for index, delay in ipairs(delays) do
     local isFinal = index == #delays
     if delay <= 0 or not (C_Timer and C_Timer.After) then
@@ -309,21 +309,36 @@ local function ScheduleApexResolve(token)
   end
 end
 
+local function ReadAncientArtsSignal()
+  local signal = addon:ReadAncientArtsSignal()
+  if signal then
+    return signal
+  end
+  if AncientArtsBuffState() == true then
+    return "ancient-arts-buff"
+  end
+  return nil
+end
+
 local function NoteSecretTechniqueSent(spellID, castGUID)
   if spellID ~= C.secretTechniqueSpellID or not session.apexWindowActive then
     return
+  end
+  if pendingSecretTechnique and pendingSecretTechnique.succeeded then
+    ResolvePendingSecretTechnique(pendingSecretTechnique.token, true)
   end
   local comboBefore = ReadPlayerComboPoints()
   apexResolveToken = apexResolveToken + 1
   pendingSecretTechnique = {
     token = apexResolveToken,
     castGUID = castGUID,
-    auraActive = AncientArtsBuffState(),
+    buffSignal = ReadAncientArtsSignal(),
+    signalMark = addon:MarkAncientArtsSignals(),
     comboBefore = comboBefore,
     resolved = false,
     succeeded = false,
   }
-  DebugPrint("Secret Technique sent", "aura", tostring(pendingSecretTechnique.auraActive), "cp", comboBefore)
+  DebugPrint("Secret Technique sent", "buff", pendingSecretTechnique.buffSignal or "none", "cp", comboBefore)
 end
 
 local function NoteSecretTechniqueSucceeded(spellID, castGUID)
@@ -334,29 +349,36 @@ local function NoteSecretTechniqueSucceeded(spellID, castGUID)
     return
   end
   CountSecretTechniqueCast(castGUID)
+  if pendingSecretTechnique and pendingSecretTechnique.succeeded then
+    ResolvePendingSecretTechnique(pendingSecretTechnique.token, true)
+  end
   if not pendingSecretTechnique or pendingSecretTechnique.resolved then
-    local comboBefore = ReadPlayerComboPoints()
     apexResolveToken = apexResolveToken + 1
-    local auraActive = AncientArtsBuffState()
-    -- The buff is consumed by the finisher, so a missing aura after the cast is not proof it was absent.
-    if auraActive == false then
-      auraActive = nil
-    end
     pendingSecretTechnique = {
       token = apexResolveToken,
       castGUID = castGUID,
-      auraActive = auraActive,
-      comboBefore = comboBefore,
+      comboBefore = nil,
       resolved = false,
-      succeeded = true,
     }
-  else
-    pendingSecretTechnique.succeeded = true
-    if castGUID then
-      pendingSecretTechnique.castGUID = castGUID
-    end
   end
-  ScheduleApexResolve(pendingSecretTechnique.token)
+  local pending = pendingSecretTechnique
+  pending.succeeded = true
+  if castGUID then
+    pending.castGUID = castGUID
+  end
+  -- A queued cast can be sent before the previous builder applies Ancient Arts.
+  if not pending.buffSignal then
+    pending.buffSignal = addon:ReadRecentAncientArtsSignal(pending.signalMark) or ReadAncientArtsSignal()
+  end
+  DebugPrint("Secret Technique succeeded", "buff", pending.buffSignal or "none", "cp", (ReadPlayerComboPoints()))
+  ScheduleApexResolve(pending.token)
+end
+
+local function ObservePendingComboPoints()
+  local pending = pendingSecretTechnique
+  if pending and pending.succeeded then
+    ResolvePendingSecretTechnique(pending.token, false)
+  end
 end
 
 local function IsEncounterInProgress()
@@ -555,7 +577,8 @@ local function RememberDummyOpener(spellID, castGUID)
   end
   dummyOpener = {
     castGUID = castGUID,
-    auraActive = AncientArtsBuffState(),
+    buffSignal = ReadAncientArtsSignal(),
+    signalMark = addon:MarkAncientArtsSignals(),
     comboBefore = ReadPlayerComboPoints(),
     at = GetTime(),
     succeeded = false,
@@ -571,6 +594,9 @@ local function NoteDummyOpenerSucceeded(spellID, castGUID)
   end
   dummyOpener.succeeded = true
   dummyOpener.castGUID = castGUID or dummyOpener.castGUID
+  if not dummyOpener.buffSignal then
+    dummyOpener.buffSignal = addon:ReadRecentAncientArtsSignal(dummyOpener.signalMark) or ReadAncientArtsSignal()
+  end
   dummyOpener.at = GetTime()
 end
 
@@ -585,7 +611,8 @@ function AdoptDummyOpener()
   pendingSecretTechnique = {
     token = apexResolveToken,
     castGUID = opener.castGUID,
-    auraActive = opener.auraActive,
+    signalMark = opener.signalMark,
+    buffSignal = opener.buffSignal,
     comboBefore = opener.comboBefore,
     resolved = false,
     succeeded = false,
@@ -947,6 +974,7 @@ local function StartPoller()
   local lastHasteSampleAt = 0
   pollTicker = C_Timer.NewTicker(C.auraPollIntervalSec, function()
     local shownCap = currentDance and currentDance.maxGCDs
+    addon:TrackCooldownManager()
     SyncDanceState("poll")
     if inShadowDance and currentDance then
       RefreshCurrentDanceGcdCap()
@@ -982,6 +1010,9 @@ eventFrame:RegisterEvent("ENCOUNTER_END")
 eventFrame:RegisterEvent("CHALLENGE_MODE_START")
 eventFrame:RegisterEvent("CHALLENGE_MODE_COMPLETED")
 eventFrame:RegisterEvent("CHALLENGE_MODE_RESET")
+eventFrame:RegisterEvent("SPELL_ACTIVATION_OVERLAY_SHOW")
+eventFrame:RegisterEvent("SPELL_ACTIVATION_OVERLAY_HIDE")
+eventFrame:RegisterUnitEvent("UNIT_POWER_UPDATE", "player")
 
 local loadedAnnounced = false
 
@@ -1014,6 +1045,24 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 
   if event == "ZONE_CHANGED_NEW_AREA" then
     SyncMythicDungeonWindow(event)
+    return
+  end
+
+  if event == "UNIT_POWER_UPDATE" then
+    local unit, powerType = ...
+    if pendingSecretTechnique and unit == "player" and (IsSecret(powerType) or powerType == "COMBO_POINTS") then
+      ObservePendingComboPoints()
+    end
+    return
+  end
+
+  if event == "SPELL_ACTIVATION_OVERLAY_SHOW" then
+    addon:OnSpellAlertShown(...)
+    return
+  end
+
+  if event == "SPELL_ACTIVATION_OVERLAY_HIDE" then
+    addon:OnSpellAlertHidden(...)
     return
   end
 
@@ -1153,6 +1202,15 @@ function addon:SetDebug(enabled)
     ReadUnitNpcID("target") or "unreadable",
     "dummy:",
     IsTrainingDummy("target")
+  )
+  local alert, cooldownManager = addon:DescribeAncientArtsSignals()
+  DebugPrint(
+    "Ancient Arts alert:",
+    alert,
+    "cooldown manager:",
+    cooldownManager == nil and "unavailable" or cooldownManager,
+    "aura:",
+    tostring(AncientArtsBuffState())
   )
 end
 
