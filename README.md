@@ -1,6 +1,6 @@
 # MeteriosSubTracker
 
-World of Warcraft addon for **Subtlety Rogues**. It counts **combo generators** and **combo spenders** cast while **Shadow Dance** is active, and it shows **apexed Secret Techniques** as a ratio of every Secret Technique in a raid encounter or Mythic dungeon.
+World of Warcraft addon for **Subtlety Rogues**. It counts **combo generators** and **combo spenders** cast while **Shadow Dance** is active, and it shows **apexed Secret Techniques** as a ratio of every Secret Technique in a raid encounter, Mythic dungeon, or training dummy session.
 
 ## Install
 
@@ -24,8 +24,8 @@ Update `## Interface:` in the `.toc` files if a later patch marks the addon out 
 ## Usage
 
 - A small HUD shows the **current Dance** (while active) and the previous Dance.
-- **Apex** shows apexed Secret Techniques over total Secret Techniques in the current or most recent raid encounter or Mythic dungeon, in the same `used/total` style as the Dance cells. For example, `5/6` means 5 of 6 Secret Techniques in that window were apexed.
-- During that raid encounter or Mythic dungeon window, the Apex cell flashes **green** when a Secret Technique is apexed and **red** when it is not, for 0.4 seconds, then returns to its normal color. The ratio stays visible during the flash.
+- **Apex** shows apexed Secret Techniques over total Secret Techniques in the current or most recent raid encounter, Mythic dungeon, or training dummy session, in the same `used/total` style as the Dance cells. For example, `5/6` means 5 of 6 Secret Techniques in that window were apexed.
+- During that raid encounter, Mythic dungeon, or training dummy window, the Apex cell flashes **green** when a Secret Technique is apexed and **red** when it is not, for 0.4 seconds, then returns to its normal color. The ratio stays visible during the flash.
 
 The images below are mocks of the HUD layout. They were not captured in a live WoW client.
 
@@ -42,6 +42,7 @@ The images below are mocks of the HUD layout. They were not captured in a live W
 | Command | Action |
 |---------|--------|
 | `/sdt` | Help, including the current apexed Secret Technique ratio |
+| `/sdt debug` | Toggle debug output, including the Apex window and the targeted NPC ID |
 | `/sdt reset` | Clear session stats, including the apex ratio |
 | `/sdt toggle` | Show/hide window |
 | `/sdt lock` | Prevent dragging |
@@ -61,11 +62,12 @@ Classification uses spell IDs with name fallback. If a new Midnight patch reuses
 
 In Midnight, Subtlety's Apex talent is **Ancient Arts**. After a combo-point builder, if 5 or more **Shadow Techniques** stacks remain, the Ancient Arts buff (`1269163`) makes the next damaging finisher expend those stacks and refill combo points. Guides call that finisher **apexed**. A Secret Technique is counted as apexed when it is cast with that buff active.
 
-The HUD ratio is **apexed Secret Techniques / total Secret Techniques**. Both numbers reset at the start of each **raid encounter** and each **Mythic dungeon**:
+The HUD ratio is **apexed Secret Techniques / total Secret Techniques**. Both numbers reset at the start of each **raid encounter**, each **Mythic dungeon**, and each **training dummy session**:
 
 - Raid: `ENCOUNTER_START` in a raid resets the ratio to `0/0`. `ENCOUNTER_END` stops counting and leaves the last pull's ratio on the HUD.
 - Mythic+: `CHALLENGE_MODE_START` resets the ratio. `CHALLENGE_MODE_COMPLETED` or `CHALLENGE_MODE_RESET` stops counting.
 - Mythic dungeon without a keystone (difficulty 23): entering that instance resets the ratio. Leaving the instance stops counting.
+- Training dummy: entering combat with a training dummy resets the ratio to `0/0`. Leaving combat stops counting and leaves that session's ratio on the HUD. The addon recognizes dummies by the NPC ID in the target's GUID, which stays readable outside instances on 12.1.7. An English name match such as `Training Dummy` covers dummies missing from the ID list in `Config.lua`. Dummy sessions do not start inside raids, dungeons, or PvP instances.
 
 Trash and time between raid pulls are outside the raid-encounter count.
 
@@ -73,7 +75,7 @@ Trash and time between raid pulls are outside the raid-encounter count.
 
 - Uses **`UNIT_AURA`** and **`GetPlayerAuraBySpellID`** to detect Shadow Dance (no combat log).
 - Uses **`UNIT_SPELLCAST_SENT`** on your character to count generators/spenders during Dance.
-- Detects an apexed Secret Technique from the player cast of spell `280719`. Each successful Secret Technique in the window adds 1 to the denominator. If the Ancient Arts buff can be read, the cast counts as apexed when that buff was up. During raid encounters and Mythic+, aura identity is often secret, so the addon then counts the cast as apexed when combo points are refilled instead of spent. Player combo points stay readable in Midnight. The Apex cell shows that ratio, for example `5/6`, and flashes green or red when that cast can be classified. Classification, counting, and the flash only run during a raid encounter or Mythic dungeon window. If the aura is secret and combo points stay unreadable, the cast is not classified and the cell does not flash.
+- Detects an apexed Secret Technique from the player cast of spell `280719`. Each successful Secret Technique in the window adds 1 to the denominator. If the Ancient Arts buff can be read, the cast counts as apexed when that buff was up. During combat, raid encounters, and Mythic+, aura identity is often secret, so the addon then counts the cast as apexed when combo points are refilled instead of spent. Player combo points stay readable in Midnight. The Apex cell shows that ratio, for example `5/6`, and flashes green or red when that cast can be classified. Classification, counting, and the flash only run during a raid encounter, Mythic dungeon, or training dummy window. If the aura is secret and combo points stay unreadable, the cast is not classified and the cell does not flash.
 
 Blizzard blocked **`COMBAT_LOG_EVENT_UNFILTERED`** in Midnight’s addon API changes; this addon does not register it.
 - `/sdt reset` clears counters; position is saved in `MeteriosSubTrackerDB`.

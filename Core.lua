@@ -47,17 +47,17 @@ local function DebugPrint(...)
 end
 
 local function NormalizeSpellID(spellID)
-  if type(spellID) == "number" then
-    return spellID > 0 and spellID or nil
-  end
-  if type(spellID) == "string" then
-    return tonumber(spellID)
-  end
   if type(issecretvalue) == "function" then
     local ok, secret = pcall(issecretvalue, spellID)
     if ok and secret then
       return nil
     end
+  end
+  if type(spellID) == "number" then
+    return spellID > 0 and spellID or nil
+  end
+  if type(spellID) == "string" then
+    return tonumber(spellID)
   end
   return tonumber(spellID)
 end
@@ -366,8 +366,9 @@ local function IsEncounterInProgress()
       return true
     end
   end
-  if IsEncounterInProgress then
-    local ok, inProgress = pcall(IsEncounterInProgress)
+  local globalIsEncounterInProgress = _G.IsEncounterInProgress
+  if type(globalIsEncounterInProgress) == "function" then
+    local ok, inProgress = pcall(globalIsEncounterInProgress)
     return ok and inProgress == true and not IsSecret(inProgress)
   end
   return false
@@ -429,6 +430,192 @@ local function SyncMythicDungeonWindow(reason)
   elseif instanceType ~= "party" then
     mythicDungeonInstanceID = nil
     mythicWindowClosed = false
+  end
+end
+
+local DUMMY_WINDOW_KIND = "training-dummy"
+local DUMMY_OPENER_GRACE_SEC = 1.5
+local playerInCombat = false
+local dummyOpener = nil
+
+local function UnitFlag(fn, ...)
+  if type(fn) ~= "function" then
+    return false
+  end
+  local ok, value = pcall(fn, ...)
+  return ok and not IsSecret(value) and value == true
+end
+
+local function ReadUnitNpcID(unit)
+  if type(UnitCreatureID) == "function" then
+    local ok, creatureID = pcall(UnitCreatureID, unit)
+    if ok and not IsSecret(creatureID) and type(creatureID) == "number" and creatureID > 0 then
+      return creatureID
+    end
+  end
+  if type(UnitGUID) ~= "function" then
+    return nil
+  end
+  local ok, guid = pcall(UnitGUID, unit)
+  if not ok or IsSecret(guid) or type(guid) ~= "string" then
+    return nil
+  end
+  -- Creature-0-server-instance-zone-npcID-spawn. 12.1.7 leaves the NPC ID field readable.
+  local unitType, npcID = guid:match("^(%a+)%-[^%-]*%-[^%-]*%-[^%-]*%-[^%-]*%-(%d+)%-")
+  if unitType ~= "Creature" and unitType ~= "Vehicle" then
+    return nil
+  end
+  return tonumber(npcID)
+end
+
+local function IsTrainingDummy(unit)
+  if not UnitFlag(UnitExists, unit) then
+    return false
+  end
+  if UnitFlag(UnitIsPlayer, unit) or UnitFlag(UnitPlayerControlled, unit) then
+    return false
+  end
+  local npcID = ReadUnitNpcID(unit)
+  if not npcID then
+    return false
+  end
+  if C.trainingDummyNpcIDs and C.trainingDummyNpcIDs[npcID] then
+    return true
+  end
+  if type(UnitName) ~= "function" or not C.trainingDummyNamePatterns then
+    return false
+  end
+  local ok, name = pcall(UnitName, unit)
+  if not ok or IsSecret(name) or type(name) ~= "string" then
+    return false
+  end
+  name = name:lower()
+  for _, pattern in ipairs(C.trainingDummyNamePatterns) do
+    if name:find(pattern, 1, true) then
+      return true
+    end
+  end
+  return false
+end
+
+local function CurrentTrainingDummy()
+  if UnitFlag(UnitExists, "target") then
+    return IsTrainingDummy("target") and "target" or nil
+  end
+  -- Action targeting can attack a soft enemy without a hard target.
+  if IsTrainingDummy("softenemy") then
+    return "softenemy"
+  end
+  return nil
+end
+
+local function CanUseDummyWindow()
+  if session.apexWindowActive then
+    return false
+  end
+  if IsChallengeModeActive() then
+    return false
+  end
+  local instanceType, difficultyID = SafeInstanceInfo()
+  if instanceType == "raid" or instanceType == "party" or instanceType == "pvp" or instanceType == "arena" then
+    return false
+  end
+  return not IsRaidEncounterDifficulty(difficultyID)
+end
+
+local function IsPlayerInCombat()
+  if type(UnitAffectingCombat) == "function" then
+    return UnitFlag(UnitAffectingCombat, "player")
+  end
+  return playerInCombat
+end
+
+local AdoptDummyOpener
+
+local function TryBeginDummyWindow()
+  if not CanUseDummyWindow() then
+    return false
+  end
+  local unit = CurrentTrainingDummy()
+  if not unit then
+    return false
+  end
+  BeginApexWindow(DUMMY_WINDOW_KIND, "Training dummy")
+  DebugPrint("training dummy detected", ReadUnitNpcID(unit))
+  AdoptDummyOpener()
+  return true
+end
+
+local function RememberDummyOpener(spellID, castGUID)
+  if spellID ~= C.secretTechniqueSpellID or IsPlayerInCombat() then
+    return
+  end
+  if not CanUseDummyWindow() or not CurrentTrainingDummy() then
+    return
+  end
+  dummyOpener = {
+    castGUID = castGUID,
+    auraActive = AncientArtsBuffState(),
+    comboBefore = ReadPlayerComboPoints(),
+    at = GetTime(),
+    succeeded = false,
+  }
+end
+
+local function NoteDummyOpenerSucceeded(spellID, castGUID)
+  if spellID ~= C.secretTechniqueSpellID or not dummyOpener or session.apexWindowActive then
+    return
+  end
+  if dummyOpener.castGUID and castGUID and dummyOpener.castGUID ~= castGUID then
+    return
+  end
+  dummyOpener.succeeded = true
+  dummyOpener.castGUID = castGUID or dummyOpener.castGUID
+  dummyOpener.at = GetTime()
+end
+
+-- A Secret Technique that opens combat can be sent, and even succeed, before PLAYER_REGEN_DISABLED.
+function AdoptDummyOpener()
+  local opener = dummyOpener
+  dummyOpener = nil
+  if not opener or GetTime() - opener.at > DUMMY_OPENER_GRACE_SEC then
+    return
+  end
+  apexResolveToken = apexResolveToken + 1
+  pendingSecretTechnique = {
+    token = apexResolveToken,
+    castGUID = opener.castGUID,
+    auraActive = opener.auraActive,
+    comboBefore = opener.comboBefore,
+    resolved = false,
+    succeeded = false,
+  }
+  if opener.succeeded then
+    NoteSecretTechniqueSucceeded(C.secretTechniqueSpellID, opener.castGUID)
+  end
+end
+
+local function OnPlayerEnterCombat()
+  playerInCombat = true
+  TryBeginDummyWindow()
+  dummyOpener = nil
+end
+
+local function OnPlayerLeaveCombat()
+  playerInCombat = false
+  dummyOpener = nil
+  if session.apexWindowKind == DUMMY_WINDOW_KIND and session.apexWindowActive then
+    -- Finish classifying a cast that landed just before combat ended.
+    if pendingSecretTechnique and pendingSecretTechnique.succeeded then
+      ResolvePendingSecretTechnique(pendingSecretTechnique.token, true)
+    end
+    EndApexWindow("left-combat")
+  end
+end
+
+local function SyncDummyWindow()
+  if IsPlayerInCombat() then
+    TryBeginDummyWindow()
   end
 end
 
@@ -684,6 +871,8 @@ local function OnUnitSpellcastSent(unit, _, castGUID, spellID)
     return
   end
   spellID = NormalizeSpellID(spellID)
+  SyncDummyWindow()
+  RememberDummyOpener(spellID, castGUID)
   NoteSecretTechniqueSent(spellID, castGUID)
   ApplyClassifiedCast(spellID, castGUID, "sent")
 end
@@ -696,6 +885,8 @@ local function OnUnitSpellcastSucceeded(unit, castGUID, spellID)
   if not spellID then
     return
   end
+  SyncDummyWindow()
+  NoteDummyOpenerSucceeded(spellID, castGUID)
   NoteSecretTechniqueSucceeded(spellID, castGUID)
 end
 
@@ -759,6 +950,7 @@ eventFrame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 eventFrame:RegisterEvent("EDIT_MODE_LAYOUTS_UPDATED")
 eventFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
 eventFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+eventFrame:RegisterEvent("PLAYER_TARGET_CHANGED")
 eventFrame:RegisterEvent("ENCOUNTER_START")
 eventFrame:RegisterEvent("ENCOUNTER_END")
 eventFrame:RegisterEvent("CHALLENGE_MODE_START")
@@ -773,6 +965,11 @@ local function OnAddonReady()
   SyncDanceState("ready")
   SyncMythicDungeonWindow("ready")
   SyncRaidEncounterWindow()
+  playerInCombat = UnitFlag(UnitAffectingCombat, "player")
+  if not playerInCombat and session.apexWindowKind == DUMMY_WINDOW_KIND and session.apexWindowActive then
+    OnPlayerLeaveCombat()
+  end
+  SyncDummyWindow()
   addon.UI:Refresh(session, currentDance)
   if not loadedAnnounced then
     loadedAnnounced = true
@@ -845,7 +1042,19 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
     return
   end
 
-  if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
+  if event == "PLAYER_TARGET_CHANGED" then
+    SyncDummyWindow()
+    return
+  end
+
+  if event == "PLAYER_REGEN_DISABLED" then
+    OnPlayerEnterCombat()
+    SyncDanceState(event)
+    return
+  end
+
+  if event == "PLAYER_REGEN_ENABLED" then
+    OnPlayerLeaveCombat()
     SyncDanceState(event)
   end
 end)
@@ -870,8 +1079,10 @@ function addon:ResetSession()
   danceArmedUntil = 0
   lastDanceCastAt = -100
   lastGcdIncrementAt = 0
+  dummyOpener = nil
   SyncMythicDungeonWindow("reset")
   SyncRaidEncounterWindow()
+  SyncDummyWindow()
   self.UI:Refresh(session, nil)
 end
 
@@ -902,6 +1113,15 @@ function addon:SetDebug(enabled)
     GetTime() <= danceArmedUntil,
     "timer:",
     GetTime() < danceEndsAt
+  )
+  DebugPrint(
+    "apex:",
+    "window:",
+    session.apexWindowActive and (session.apexWindowKind or "") or "none",
+    "target npc:",
+    ReadUnitNpcID("target") or "unreadable",
+    "dummy:",
+    IsTrainingDummy("target")
   )
 end
 
@@ -935,7 +1155,8 @@ SlashCmdList["METERIOSSUBTRACKER"] = function(msg)
     return
   end
   print("|cff9462ffMeteriosSubTracker|r commands: lock, unlock, toggle, reset, debug")
-  print("Apex: apexed Secret Techniques / total Secret Techniques in the current raid encounter or Mythic dungeon, shown like 5/6.")
+  print("Apex: apexed Secret Techniques / total Secret Techniques in the current raid encounter, Mythic dungeon, or training dummy session, shown like 5/6.")
+  print("A training dummy session starts when you enter combat with a training dummy and resets the ratio. Leaving combat ends it and keeps the last ratio visible.")
   print("The Apex cell flashes green when a Secret Technique is apexed and red when it is not, then returns to its normal color.")
   if session.apexWindowName or (session.secretTechniqueCount or 0) > 0 or (session.apexCount or 0) > 0 then
     print(
