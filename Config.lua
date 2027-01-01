@@ -34,7 +34,13 @@ addon.Config = {
   -- Ancient Arts rank 4 buff: next damaging finisher expends Shadow Techniques and refills combo points.
   -- Passive talent that grants the buff is 1268939; the buff players see is 1269163.
   ancientArtsBuffSpellID = 1269163,
-  apexResolveDelaysSec = { 0, 0.05, 0.15, 0.3 },
+  -- Cooldown Manager lists the Ancient Arts buff under this talent ID.
+  ancientArtsTalentSpellID = 1268932,
+  ancientArtsBuffDurationSec = 12,
+  ancientArtsConsumedGraceSec = 0.5,
+  -- When no buff signal is seen, wait this long for a combo-point refill before calling a miss.
+  -- Kept below the 1 second rogue GCD so the next builder is not mistaken for a refill.
+  apexResolveDelaysSec = { 0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5 },
   -- How long the Apex cell stays green or red after a classified Secret Technique.
   apexFlashSec = 0.4,
 
