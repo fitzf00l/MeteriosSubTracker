@@ -23,7 +23,8 @@ Update `## Interface:` in the `.toc` files if a later patch marks the addon out 
 
 ## Usage
 
-- A small HUD shows the **current Dance** (while active) and the previous Dance.
+- A small HUD shows the **current Dance** (while active) and the previous Dance, as GCDs used over the GCDs that fit in that dance.
+- The **Now** cell estimates the dance length from the 6 second base, extended by 150% of your haste from rating when **Deepening Shadows** is talented. **The First Dance** adds 4 seconds before that extension. When the Shadow Dance aura is readable, its actual duration is used. Haste is hidden during restricted combat, so the addon reuses the last value it could read. The **Last** cell uses the measured length of that dance.
 - **Apex** shows apexed Secret Techniques over total Secret Techniques in the current or most recent raid encounter, Mythic dungeon, or training dummy session, in the same `used/total` style as the Dance cells. For example, `5/6` means 5 of 6 Secret Techniques in that window were apexed.
 - During that raid encounter, Mythic dungeon, or training dummy window, the Apex cell flashes **green** when a Secret Technique is apexed and **red** when it is not, for 0.4 seconds, then returns to its normal color. The ratio stays visible during the flash.
 
@@ -41,7 +42,7 @@ The images below are mocks of the HUD layout. They were not captured in a live W
 
 | Command | Action |
 |---------|--------|
-| `/sdt` | Help, including the current apexed Secret Technique ratio |
+| `/sdt` | Help, including your estimated Shadow Dance length and the current apexed Secret Technique ratio |
 | `/sdt debug` | Toggle debug output, including the Apex window and the targeted NPC ID |
 | `/sdt reset` | Clear session stats, including the apex ratio |
 | `/sdt toggle` | Show/hide window |
@@ -75,6 +76,7 @@ Trash and time between raid pulls are outside the raid-encounter count.
 
 - Uses **`UNIT_AURA`** and **`GetPlayerAuraBySpellID`** to detect Shadow Dance (no combat log).
 - Uses **`UNIT_SPELLCAST_SENT`** on your character to count generators/spenders during Dance.
+- The GCD maximum assumes the first cast at the start of the dance and one cast per GCD after that. A cast that would land exactly when the dance ends is not counted. The GCD length comes from the active GCD, or the rogue's 1.0 second GCD when none is readable.
 - Detects an apexed Secret Technique from the player cast of spell `280719`. Each successful Secret Technique in the window adds 1 to the denominator. If the Ancient Arts buff can be read, the cast counts as apexed when that buff was up. During combat, raid encounters, and Mythic+, aura identity is often secret, so the addon then counts the cast as apexed when combo points are refilled instead of spent. Player combo points stay readable in Midnight. The Apex cell shows that ratio, for example `5/6`, and flashes green or red when that cast can be classified. Classification, counting, and the flash only run during a raid encounter, Mythic dungeon, or training dummy window. If the aura is secret and combo points stay unreadable, the cast is not classified and the cell does not flash.
 
 Blizzard blocked **`COMBAT_LOG_EVENT_UNFILTERED`** in Midnight’s addon API changes; this addon does not register it.

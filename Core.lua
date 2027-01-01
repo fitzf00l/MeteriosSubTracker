@@ -686,6 +686,27 @@ local function CanCountRotationGCD()
   return IsDanceWindowOpen()
 end
 
+local function RefreshCurrentDanceGcdCap()
+  if not currentDance then
+    return
+  end
+  local auraSeconds = addon:ReadDanceAuraSeconds()
+  if auraSeconds then
+    currentDance.plannedSeconds = auraSeconds
+  else
+    -- Gaining haste during a dance can extend it, but losing haste does not shorten it.
+    local estimate = addon:EstimateDanceSeconds(currentDance.firstDance)
+    currentDance.plannedSeconds = math.max(currentDance.plannedSeconds, estimate)
+  end
+  local elapsed = GetTime() - (currentDance.startedAt or GetTime())
+  local planned = math.max(elapsed, currentDance.plannedSeconds)
+  currentDance.maxGCDs = addon:MaxGCDsInSeconds(planned)
+  local cap = currentDance.maxGCDs
+  if currentDance.gcdUsed and currentDance.gcdUsed > cap then
+    currentDance.gcdUsed = cap
+  end
+end
+
 local function StartDance(reason)
   if inShadowDance and currentDance then
     danceEndsAt = math.max(danceEndsAt, GetTime() + 1)
@@ -695,38 +716,31 @@ local function StartDance(reason)
     return
   end
 
+  local firstDance = addon:ConsumeFirstDance()
+  local plannedSeconds = addon:ReadDanceAuraSeconds() or addon:EstimateDanceSeconds(firstDance)
   inShadowDance = true
-  danceEndsAt = GetTime() + C.shadowDanceDurationSec
+  danceEndsAt = GetTime() + plannedSeconds
   lastGcdIncrementAt = 0
   currentDance = {
     gcdUsed = 0,
     casts = {},
     startedAt = GetTime(),
     reason = reason,
-    maxGCDs = addon:MaxGCDsInSeconds(C.shadowDanceDurationSec),
+    firstDance = firstDance,
+    plannedSeconds = plannedSeconds,
+    maxGCDs = addon:MaxGCDsInSeconds(plannedSeconds),
   }
-  DebugPrint("dance started", reason, "form", GetShapeshiftFormIndex(), "maxGCD", currentDance.maxGCDs)
+  DebugPrint(
+    "dance started",
+    reason,
+    "form",
+    GetShapeshiftFormIndex(),
+    "seconds",
+    string.format("%.2f", plannedSeconds),
+    "maxGCD",
+    currentDance.maxGCDs
+  )
   addon.UI:OnDanceStart()
-end
-
-local function PlannedDanceSeconds()
-  if not currentDance then
-    return C.shadowDanceDurationSec
-  end
-  return math.max(C.shadowDanceDurationSec, danceEndsAt - currentDance.startedAt)
-end
-
-local function RefreshCurrentDanceGcdCap()
-  if not currentDance then
-    return
-  end
-  local elapsed = GetTime() - (currentDance.startedAt or GetTime())
-  local planned = math.max(elapsed, C.shadowDanceDurationSec)
-  currentDance.maxGCDs = addon:MaxGCDsInSeconds(planned)
-  local cap = currentDance.maxGCDs
-  if currentDance.gcdUsed and currentDance.gcdUsed > cap then
-    currentDance.gcdUsed = cap
-  end
 end
 
 local function EndDance()
@@ -808,7 +822,7 @@ local function ArmShadowDanceCast(spellID)
   if not inShadowDance or not currentDance then
     StartDance("dance-cast")
   end
-  danceEndsAt = math.max(danceEndsAt, now + C.shadowDanceDurationSec)
+  danceEndsAt = math.max(danceEndsAt, now + currentDance.plannedSeconds)
   DebugPrint("dance cast armed", spellID, "form", GetShapeshiftFormIndex())
   SyncDanceState("dance-cast")
 end
@@ -930,10 +944,22 @@ local function StartPoller()
     return
   end
 
+  local lastHasteSampleAt = 0
   pollTicker = C_Timer.NewTicker(C.auraPollIntervalSec, function()
+    local shownCap = currentDance and currentDance.maxGCDs
     SyncDanceState("poll")
-    if inShadowDance then
+    if inShadowDance and currentDance then
       RefreshCurrentDanceGcdCap()
+      if shownCap and shownCap ~= currentDance.maxGCDs then
+        addon.UI:OnCastUpdate(currentDance, session)
+      end
+    else
+      local now = GetTime()
+      if now - lastHasteSampleAt >= 1 then
+        lastHasteSampleAt = now
+        addon:SampleDanceHaste()
+        addon:TrackFirstDance()
+      end
     end
   end)
 end
@@ -961,6 +987,8 @@ local loadedAnnounced = false
 
 local function OnAddonReady()
   addon.UI:EnsureInitialized()
+  addon:SampleDanceHaste()
+  addon:TrackFirstDance()
   StartPoller()
   SyncDanceState("ready")
   SyncMythicDungeonWindow("ready")
@@ -1032,6 +1060,9 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
   if event == "UNIT_AURA" then
     local unit = ...
     if unit == "player" then
+      if not inShadowDance and not IsShadowDanceBuffActive() then
+        addon:TrackFirstDance()
+      end
       SyncDanceState("unit-aura")
     end
     return
@@ -1155,6 +1186,14 @@ SlashCmdList["METERIOSSUBTRACKER"] = function(msg)
     return
   end
   print("|cff9462ffMeteriosSubTracker|r commands: lock, unlock, toggle, reset, debug")
+  local danceSeconds = addon:EstimateDanceSeconds(false)
+  print(
+    string.format(
+      "Shadow Dance: GCDs used / GCDs that fit. Your estimated dance is %.2f sec, which fits %d GCDs.",
+      danceSeconds,
+      addon:MaxGCDsInSeconds(danceSeconds)
+    )
+  )
   print("Apex: apexed Secret Techniques / total Secret Techniques in the current raid encounter, Mythic dungeon, or training dummy session, shown like 5/6.")
   print("A training dummy session starts when you enter combat with a training dummy and resets the ratio. Leaving combat ends it and keeps the last ratio visible.")
   print("The Apex cell flashes green when a Secret Technique is apexed and red when it is not, then returns to its normal color.")
